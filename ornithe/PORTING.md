@@ -1,7 +1,8 @@
 # Hotwire on Minecraft 1.8.9 (Ornithe, OneClient)
 
 An unofficial port, built from `dearIrene/hotwire-public` at `2f930af9` (0.9.8.2-beta.6). Hotwire is Moonshee's work
-and its license (PolyForm Strict with extra terms, see `../LICENSE.md`) applies to this port too.
+and its license (PolyForm Strict with extra terms, see `../LICENSE.md`) applies to this port too. The port has a version
+of its own (`port_version`): its 0.9.8.3 is not a 0.9.8.3 of the original.
 
 ## Layout
 
@@ -16,7 +17,7 @@ and its license (PolyForm Strict with extra terms, see `../LICENSE.md`) applies 
 
     JAVA_HOME=<a JDK 25> ./gradlew build      # in this folder
 
-The jar is `build/libs/hotwire-<version>+mc1.8.9.unofficial.<port_build>.jar`. If `meta.ornithemc.net` does not
+The jar is `build/libs/hotwire-<port_version>+mc1.8.9.unofficial.jar`. If `meta.ornithemc.net` does not
 answer, run it again. The game that Gradle compiles against also has the dedicated server's members, and the client's
 jar does not: look for missing references against the shipped client jar before using a build.
 
@@ -28,6 +29,8 @@ OneConfig has a page of its own for Hotwire. It finds it by the mod id `hotwire`
 "Delete" on that page is put in from here (`OneConfigSwitchBarMixin`, `OneConfigDelete`): it is drawn with OneConfig's
 own button and window, found by name, and does what the bin in Hotwire's own menu does. If OneConfig changes that page
 so that it no longer fits, the button is left out and the rest goes on working.
+The bar's arguments changed places between OneConfig 1.12.1 and 1.13.0, so both forms are named in full there, and
+`LostHooks` does not count this hook as one that Hotwire needs.
 
 ## What differs from newer versions
 

@@ -9,7 +9,6 @@ GameParts
 GameReloads
 HotwireApiImpl
 LaunchSupport
-LostHooks
 OffModProgress
 StartRevert
 WorldCloseNotice

@@ -6,10 +6,8 @@ plugins {
 val minecraftVersion = property("minecraft_version").toString()
 val javaVersion = property("java_version").toString().toInt()
 val oslVersion = property("osl_version").toString()
-val hotwireVersion = rootDir.resolve("../gradle.properties").readLines()
-    .first { it.startsWith("mod_version=") }.substringAfter("=")
 
-version = "$hotwireVersion+mc$minecraftVersion.unofficial.${property("port_build")}"
+version = "${property("port_version")}+mc$minecraftVersion.unofficial"
 base.archivesName = "hotwire"
 
 repositories {
