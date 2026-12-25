@@ -216,7 +216,7 @@ public final class ReportZips {
         }
     }
 
-    static List<String> findLinkCommand(String link) {
+    public static List<String> findLinkCommand(String link) {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (os.contains("win")) {
             return List.of("rundll32", "url.dll,FileProtocolHandler", link);
@@ -224,7 +224,7 @@ public final class ReportZips {
         return List.of(os.contains("mac") ? "open" : "xdg-open", link);
     }
 
-    static List<String> findOpenCommand(Path folder) {
+    public static List<String> findOpenCommand(Path folder) {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (os.contains("win")) {
             return List.of("rundll32", "url.dll,FileProtocolHandler", makeFileUri(folder));

@@ -69,6 +69,10 @@ public final class FieldReferences {
     private final Function<String, byte @Nullable []> readOnce;
     private final Map<String, List<Replacement>> replacements = new ConcurrentHashMap<>();
 
+    // Those in a library that only mods going off along ship: with nobody left to ask it, it makes nothing meanwhile.
+    private final Set<Replacement> unusedMeanwhile =
+            Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+
     private final Set<Replacement> recomputedOnes = Collections.synchronizedSet(
             Collections.newSetFromMap(new IdentityHashMap<>()));
 
@@ -365,6 +369,26 @@ public final class FieldReferences {
 
     public IdentityHashMap<Object, CollectionNotes.NoteSummary> findSummaries() {
         return this.elements.look.getNotes().findSummaries();
+    }
+
+    public void letGoOfLeftWorlds(Predicate<Object> isOfLeftWorld) {
+        List<FieldSlots.Slot> held = LeftWorldStatics.find(LoadedClassList.of(this.instrumentation),
+                this::isInitialized, this.originalBytes, isOfLeftWorld);
+        if (held.isEmpty()) {
+            return;
+        }
+        Games.getNow().runOnGameAndWait(() -> {
+            for (FieldSlots.Slot field : held) {
+                try {
+                    if (isOfLeftWorld.test(field.get(null))) {
+                        this.write(field, null, null);
+                    }
+                } catch (IllegalAccessException | RuntimeException e) {
+                    LOGGER.info("[Hotwire] {} keeps the world that was left: {}", field, e.toString());
+                }
+            }
+        });
+        LOGGER.info("[Hotwire] the world that was left was taken out of {}", held);
     }
 
     public void forgetClosedWorld() {
@@ -778,7 +802,8 @@ public final class FieldReferences {
     }
 
     public boolean hasRemovedFrom(String mod) {
-        return this.replacements.getOrDefault(mod, List.of()).stream().anyMatch(one -> makes(one.field()))
+        return this.replacements.getOrDefault(mod, List.of()).stream()
+                .anyMatch(one -> makes(one.field()) && !this.unusedMeanwhile.contains(one))
                 || this.loadedChecks.hasMadeWithout(mod);
     }
 
@@ -811,6 +836,7 @@ public final class FieldReferences {
             }
             rebuildTabs(this.replacements.getOrDefault(mod, List.of()));
             this.replacements.getOrDefault(mod, List.of()).forEach(this.recomputedOnes::remove);
+            this.replacements.getOrDefault(mod, List.of()).forEach(this.unusedMeanwhile::remove);
             this.replacements.remove(mod);
         }));
         this.loadedChecks.match(mods, false, this.lambdas.open(), getOthers(Set.of(), id -> true),
@@ -879,6 +905,12 @@ public final class FieldReferences {
                 }
             }
             FieldGiveBacks.checkSameAsGiven(retained, mine);
+            for (Replacement one : mine) {
+                String shipper = Owners.findModOrShipper(one.field().getDeclaringClass());
+                if (shipper != null && mods.contains(shipper)) {
+                    this.unusedMeanwhile.add(one);
+                }
+            }
             planned.put(mod, mine);
         }
         return planned;

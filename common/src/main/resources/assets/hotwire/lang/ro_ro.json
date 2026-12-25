@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s e descărcat. Pornește-l din comutatorul lui.",
   "hotwire.store.pack.turned_on": "%s e pornit.",
   "hotwire.store.pack.turned_off": "%s e oprit.",
-  "hotwire.store.pack.shader_needs_iris": "Shaderele au nevoie de Iris! Ia-l mai întâi din fila Moduri.",
+  "hotwire.store.pack.shader_needs_iris": "Shaderele au nevoie de Cera! Ia-l mai întâi din fila Moduri.",
   "hotwire.store.pack.failed": "%s nu a putut fi comutat: %s",
   "hotwire.store.local": "Fișiere locale",
   "hotwire.store.local_back": "Răsfoiește Modrinth",

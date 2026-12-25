@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s is gedownload. Zet het aan met zijn schakelaar.",
   "hotwire.store.pack.turned_on": "%s staat aan.",
   "hotwire.store.pack.turned_off": "%s staat uit.",
-  "hotwire.store.pack.shader_needs_iris": "Shaders hebben Iris nodig! Haal het eerst in het tabblad Mods.",
+  "hotwire.store.pack.shader_needs_iris": "Shaders hebben Cera nodig! Haal het eerst in het tabblad Mods.",
   "hotwire.store.pack.failed": "%s kon niet gewisseld worden: %s",
   "hotwire.store.local": "Lokale bestanden",
   "hotwire.store.local_back": "Modrinth bekijken",

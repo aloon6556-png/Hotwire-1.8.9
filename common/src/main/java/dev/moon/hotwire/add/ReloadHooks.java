@@ -18,7 +18,7 @@ import org.objectweb.asm.tree.ClassNode;
 
 public final class ReloadHooks {
     private static final Set<String> METHODS = Set.of("reload", "method_25931", "prepare", "method_18789", "apply",
-            "method_18788", "onResourceManagerReload", "method_14491");
+            "method_18788", "onResourceManagerReload", "method_14491", "m_94505059");
     private static final byte[] INJECTORS = "/injection/Inject;".getBytes(StandardCharsets.UTF_8);
 
     private ReloadHooks() {

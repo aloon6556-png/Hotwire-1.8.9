@@ -286,7 +286,8 @@ public final class GameReports {
     static CrashSection.Detail describeSlowClose(Throwable watched) {
         List<StackTraceElement> frames = Arrays.stream(watched.getStackTrace())
                 .filter(frame -> !isJdk(frame.getClassName())).toList();
-        if (frames.stream().anyMatch(frame -> frame.getClassName().equals("net.minecraft.CrashReport"))) {
+        if (frames.stream().anyMatch(frame -> frame.getClassName().equals("net.minecraft.CrashReport")
+                || frame.getClassName().equals("net.minecraft.unmapped.C_95807626"))) {
             return new CrashSection.Detail("This crash", CrashSection.QUESTION + "NO. The window was closed while the"
                     + " game was going down on another crash; that crash's report is the one to read.");
         }

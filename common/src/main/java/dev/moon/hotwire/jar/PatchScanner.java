@@ -57,12 +57,13 @@ final class PatchScanner {
 
     private static final Pattern MOD_ID = Pattern.compile("[a-z][a-z0-9_-]{1,63}");
 
-    private static final List<String> RUNS_ALWAYS = List.of("main", "client", "server", "preLaunch");
+    private static final List<String> RUNS_ALWAYS = List.of("main", "client", "server", "preLaunch", "init",
+            "client-init", "server-init");
 
     private static final String SERVICES = "META-INF/services/";
 
     private static final List<String> OUTSIDE = List.of("java/", "javax/", "jdk/", "sun/", "net/minecraft/",
-            "com/mojang/");
+            "com/mojang/", "org/objectweb/asm/");
 
     private PatchScanner() {
     }

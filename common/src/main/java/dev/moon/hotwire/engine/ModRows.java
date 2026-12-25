@@ -86,11 +86,15 @@ public final class ModRows {
                 return ModRows.this.installed.find(id).map(mod -> switch (mod.environment()) {
                     case CLIENT -> "client";
                     case SERVER -> "server";
-                    case BOTH -> mod.entrypoints().containsKey("client") && !mod.entrypoints().containsKey("main")
-                            && !mod.entrypoints().containsKey("server") ? "client" : "*";
+                    case BOTH -> hasStart(mod, "client", "client-init") && !hasStart(mod, "main", "init")
+                            && !hasStart(mod, "server", "server-init") ? "client" : "*";
                 }).orElse("*");
             }
         };
+    }
+
+    private static boolean hasStart(ModManifest mod, String fabric, String ornithe) {
+        return mod.entrypoints().containsKey(fabric) || mod.entrypoints().containsKey(ornithe);
     }
 
     public List<PendingChange> getPendingChanges() {

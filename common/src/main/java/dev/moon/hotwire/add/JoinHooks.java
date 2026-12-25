@@ -16,7 +16,7 @@ import org.objectweb.asm.Opcodes;
 
 public final class JoinHooks {
     private static final Set<String> JOIN_METHODS = Set.of("handleLogin", "onGameJoin", "method_11120",
-            "placeNewPlayer", "onPlayerConnect", "method_14570");
+            "placeNewPlayer", "onPlayerConnect", "method_14570", "m_46932114", "m_36881326");
     private static final byte[] MIXIN = "Lorg/spongepowered/asm/mixin/".getBytes(StandardCharsets.UTF_8);
 
     private static final int DEPTH = 3;

@@ -113,8 +113,9 @@ public final class BrokenModRun implements BrokenModSearchRun {
         if (run != null) {
             run.checkSwitch();
             if (run.waitsForReopen) {
-                Notices.show(new Notice(Notice.Kind.ASK, Lang.get("hotwire.find.reopen.title"),
-                        Lang.get("hotwire.find.card_detail"), FindBrokenPanel.CARD));
+                String title = run.game.isWorldLeftOnly() ? "hotwire.reopen.title.leave" : "hotwire.find.reopen.title";
+                Notices.show(new Notice(Notice.Kind.ASK, Lang.get(title), Lang.get("hotwire.find.card_detail"),
+                        FindBrokenPanel.CARD));
             }
         }
     }
@@ -397,7 +398,8 @@ public final class BrokenModRun implements BrokenModSearchRun {
             return;
         }
         this.waitsForReopen = false;
-        this.reopens = true;
+        // The own world may be reopened for every round that needs it, but a server is never left unasked.
+        this.reopens = !this.game.isWorldLeftOnly();
         this.askedWithReopen = true;
         this.askedEnded = false;
         this.game.switchWithReopen(this.askedOff, this.asked);

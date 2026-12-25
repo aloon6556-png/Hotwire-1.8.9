@@ -61,8 +61,10 @@ public final class FolderJars implements AutoCloseable {
             return true;
         }
         String id = manifest.id();
-        if (ModPolicy.isHotwire(id) || this.installed.isInstalled(id) || this.installed.findDisabled(id).isPresent()
-                || this.installed.getJarsByTopLevel().containsValue(jar)
+        // A mod deleted in this session comes back this way as well.
+        boolean here = !this.installed.isDeleted(id) && (this.installed.isInstalled(id)
+                || this.installed.findDisabled(id).isPresent());
+        if (ModPolicy.isHotwire(id) || here || this.installed.getJarsByTopLevel().containsValue(jar)
                 || this.queue.isPlacedEarly(id)
                 || this.queue.getEntries().stream().anyMatch(entry -> entry.modId().equals(id))) {
             return true;

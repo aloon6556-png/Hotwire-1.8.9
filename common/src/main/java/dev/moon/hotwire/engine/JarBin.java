@@ -1,9 +1,12 @@
 package dev.moon.hotwire.engine;
 
+import com.sun.jna.WString;
 import com.sun.jna.platform.FileUtils;
 import com.sun.jna.platform.win32.Shell32;
 import com.sun.jna.platform.win32.ShellAPI;
+import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -35,7 +38,7 @@ public final class JarBin {
                 if (!system.hasTrash()) {
                     throw new IOException("the system has no Trash");
                 }
-                system.moveToTrash(jar.toFile());
+                system.moveToTrash(new File[] {jar.toFile()});
                 return "the Trash";
             }
         } catch (LinkageError e) {
@@ -55,12 +58,22 @@ public final class JarBin {
     private static void sendToRecycleBin(Path jar) throws IOException {
         ShellAPI.SHFILEOPSTRUCT operation = new ShellAPI.SHFILEOPSTRUCT();
         operation.wFunc = ShellAPI.FO_DELETE;
-        operation.pFrom = operation.encodePaths(new String[] {jar.toAbsolutePath().toString()});
+        setFrom(operation, operation.encodePaths(new String[] {jar.toAbsolutePath().toString()}));
         operation.fFlags = (short) (ShellAPI.FOF_ALLOWUNDO | ShellAPI.FOF_NOCONFIRMATION | ShellAPI.FOF_SILENT
                 | ShellAPI.FOF_NOERRORUI | WANT_NUKE_WARNING);
         int result = Shell32.INSTANCE.SHFileOperation(operation);
         if (result != 0 || operation.fAnyOperationsAborted || Files.exists(jar)) {
             throw new IOException("the Recycle Bin did not take it (" + result + ")");
+        }
+    }
+
+    // The JNA of 1.8.9 takes a WString here and a newer one, which a mod may bring along, a String.
+    private static void setFrom(ShellAPI.SHFILEOPSTRUCT operation, String paths) throws IOException {
+        try {
+            Field from = ShellAPI.SHFILEOPSTRUCT.class.getField("pFrom");
+            from.set(operation, from.getType() == String.class ? paths : new WString(paths));
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("the system's bin could not be reached: " + e, e);
         }
     }
 

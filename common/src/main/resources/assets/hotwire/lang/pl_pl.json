@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s jest pobrany. Włącz go jego przełącznikiem.",
   "hotwire.store.pack.turned_on": "%s jest włączony.",
   "hotwire.store.pack.turned_off": "%s jest wyłączony.",
-  "hotwire.store.pack.shader_needs_iris": "Shadery wymagają Iris! Najpierw pobierz go w zakładce Mody.",
+  "hotwire.store.pack.shader_needs_iris": "Shadery wymagają Cera! Najpierw pobierz go w zakładce Mody.",
   "hotwire.store.pack.failed": "Nie udało się przełączyć %s: %s",
   "hotwire.store.local": "Pliki lokalne",
   "hotwire.store.local_back": "Przeglądaj Modrinth",

@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s indirildi. Düğmesiyle aç.",
   "hotwire.store.pack.turned_on": "%s açık.",
   "hotwire.store.pack.turned_off": "%s kapalı.",
-  "hotwire.store.pack.shader_needs_iris": "Shader'lar için Iris gerekiyor! Önce Modlar sekmesinden onu al.",
+  "hotwire.store.pack.shader_needs_iris": "Shader'lar için Cera gerekiyor! Önce Modlar sekmesinden onu al.",
   "hotwire.store.pack.failed": "%s değiştirilemedi: %s",
   "hotwire.store.local": "Yerel dosyalar",
   "hotwire.store.local_back": "Modrinth'e göz at",

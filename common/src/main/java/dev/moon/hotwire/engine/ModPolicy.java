@@ -35,8 +35,12 @@ public final class ModPolicy {
     private static final String NEVER_TOUCHED_PARTS = "c2me-";
 
     static final Set<String> ALWAYS_ON = Sets.difference(Set.of("sodium", "lithium", "phosphor", "vulkanmod",
-            "modernfix", "debugify", "gnetum"), Set.copyOf(Splitter.on(',').omitEmptyStrings().trimResults()
+            "modernfix", "debugify", "gnetum", "argentum", "pylon", "forgecompat"),
+            Set.copyOf(Splitter.on(',').omitEmptyStrings().trimResults()
             .splitToList(Flags.UNLOCK))).immutableCopy();
+
+    // Brings a newer Netty than the game's own, which only takes its place as the game starts.
+    private static final Set<String> START_ONLY = Set.of("sarcio");
 
     private static volatile SwitchPlanner.NestedJars nestedJars = SwitchPlanner.NestedJars.AUTO;
 
@@ -60,7 +64,7 @@ public final class ModPolicy {
     }
 
     public static boolean isFabricApi(String id) {
-        if (id.equals("fabric-api")) {
+        if (id.equals("fabric-api") || isOrnitheLibrary(id)) {
             return true;
         }
         Optional<ModContainer> container = FabricLoader.getInstance().getModContainer(id);
@@ -76,6 +80,11 @@ public final class ModPolicy {
         return false;
     }
 
+    // What Fabric API is to Fabric's mods, these are to Ornithe's.
+    private static boolean isOrnitheLibrary(String id) {
+        return id.equals("osl") || id.startsWith("osl-");
+    }
+
     public static boolean isBuiltIn(String id) {
         return BUILT_IN.contains(id);
     }
@@ -85,7 +94,7 @@ public final class ModPolicy {
     }
 
     public static boolean isStartOnly(String id) {
-        return ALWAYS_ON.contains(id) || isNeverTouched(id);
+        return ALWAYS_ON.contains(id) || isNeverTouched(id) || START_ONLY.contains(id);
     }
 
     public static String describeSelfChange() {

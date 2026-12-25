@@ -51,6 +51,8 @@ public final class InstalledMods {
 
     private final Set<String> deleted = new HashSet<>();
 
+    private final Map<String, List<Path>> doubles = new HashMap<>();
+
     private final Map<String, String> offeredFor = new HashMap<>();
     private final Set<String> updatedThisSession = new HashSet<>();
 
@@ -138,6 +140,14 @@ public final class InstalledMods {
     public synchronized boolean isRunningFromFolderJar(String id) {
         Path folder = this.folderJarOf.get(id);
         return folder == null || folder.equals(this.jarOf.get(id));
+    }
+
+    synchronized void rememberDoubles(Map<String, List<Path>> found) {
+        this.doubles.putAll(found);
+    }
+
+    synchronized List<Path> getDoublesOf(String id) {
+        return this.doubles.getOrDefault(id, List.of());
     }
 
     private void setFolderJar(String id, Path jar) {

@@ -8,6 +8,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,7 +38,13 @@ import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TryCatchBlockNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
+import org.objectweb.asm.tree.analysis.Analyzer;
+import org.objectweb.asm.tree.analysis.AnalyzerException;
+import org.objectweb.asm.tree.analysis.Frame;
+import org.objectweb.asm.tree.analysis.SourceInterpreter;
+import org.objectweb.asm.tree.analysis.SourceValue;
 
 public final class ClassSplit {
     private static final String BOOTSTRAP = "Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;"
@@ -809,6 +816,7 @@ public final class ClassSplit {
         if (moved.isEmpty()) {
             return;
         }
+        List<MethodInsnNode> onObjects = new ArrayList<>();
         for (AbstractInsnNode insn : method.instructions) {
             if (insn instanceof MethodInsnNode call && call.owner.equals(duck)) {
                 String name = moved.get(call.name + call.desc);
@@ -818,6 +826,7 @@ public final class ClassSplit {
                     call.itf = false;
                     if (call.getOpcode() != Opcodes.INVOKESTATIC) {
                         call.setOpcode(Opcodes.INVOKEVIRTUAL);
+                        onObjects.add(call);
                     }
                 }
             } else if (insn instanceof InvokeDynamicInsnNode indy) {
@@ -833,6 +842,30 @@ public final class ClassSplit {
                 }
             }
         }
+        castObjects(method, duck, target, onObjects);
+    }
+
+    // A lambda of the duck gets its object as the duck, and the duck's own methods take it as the class once moved.
+    private static void castObjects(MethodNode method, String duck, String target, List<MethodInsnNode> calls) {
+        if (calls.isEmpty()) {
+            return;
+        }
+        Frame<SourceValue>[] frames;
+        try {
+            frames = new Analyzer<>(new SourceInterpreter()).analyze(duck, method);
+        } catch (AnalyzerException | RuntimeException e) {
+            return;
+        }
+        Set<AbstractInsnNode> given = new LinkedHashSet<>();
+        for (MethodInsnNode call : calls) {
+            Frame<SourceValue> frame = frames[method.instructions.indexOf(call)];
+            if (frame != null) {
+                given.addAll(frame.getStack(frame.getStackSize() - 1 - Type.getArgumentCount(call.desc)).insns);
+            }
+        }
+        boolean isStatic = (method.access & Opcodes.ACC_STATIC) != 0;
+        given.removeIf(insn -> !isStatic && insn instanceof VarInsnNode load && load.var == 0);
+        given.forEach(insn -> method.instructions.insert(insn, new TypeInsnNode(Opcodes.CHECKCAST, target)));
     }
 
     void rewriteLambda(MethodNode method, InvokeDynamicInsnNode indy) {

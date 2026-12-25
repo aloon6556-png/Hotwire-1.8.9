@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s er lastet ned. Slå den på med bryteren.",
   "hotwire.store.pack.turned_on": "%s er på.",
   "hotwire.store.pack.turned_off": "%s er av.",
-  "hotwire.store.pack.shader_needs_iris": "Shadere krever Iris! Skaff den i Modder-fanen først.",
+  "hotwire.store.pack.shader_needs_iris": "Shadere krever Cera! Skaff den i Modder-fanen først.",
   "hotwire.store.pack.failed": "%s kunne ikke byttes: %s",
   "hotwire.store.local": "Lokale filer",
   "hotwire.store.local_back": "Bla i Modrinth",

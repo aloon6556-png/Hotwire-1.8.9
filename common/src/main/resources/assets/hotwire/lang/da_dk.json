@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s er downloadet. Slå den til med dens kontakt.",
   "hotwire.store.pack.turned_on": "%s er slået til.",
   "hotwire.store.pack.turned_off": "%s er slået fra.",
-  "hotwire.store.pack.shader_needs_iris": "Shaders kræver Iris! Hent den under fanen Mods først.",
+  "hotwire.store.pack.shader_needs_iris": "Shaders kræver Cera! Hent den under fanen Mods først.",
   "hotwire.store.pack.failed": "%s kunne ikke skiftes: %s",
   "hotwire.store.local": "Lokale filer",
   "hotwire.store.local_back": "Gennemse Modrinth",

@@ -34,6 +34,7 @@ import dev.moon.hotwire.ui.widgets.Canvas;
 import dev.moon.hotwire.ui.widgets.IconSource;
 import dev.moon.hotwire.update.UpdatePlan.UpdateTier;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -95,17 +96,34 @@ public final class UpdateSupport implements ModUpdater.Engine, ModAdder.CarriedL
     }
 
     @Override
+    public boolean isNeededOverGames(Path library, List<Path> users) {
+        try {
+            return CarriedNeeds.isNeededOverGames(library, users, UpdateSupport::readCarried, name -> {
+                try (InputStream in = ClassLoader.getSystemResourceAsStream(name + ".class")) {
+                    return in == null ? null : in.readAllBytes();
+                } catch (IOException e) {
+                    return null;
+                }
+            });
+        } catch (IOException e) {
+            LOGGER.info("[Hotwire] what the add's jars name could not be read: {}", e.toString());
+            return false;
+        }
+    }
+
+    private static Map<String, byte[]> readCarried(Path copy) {
+        try {
+            return UpdateDiffer.readEntries(copy);
+        } catch (ModJarException e) {
+            LOGGER.info("[Hotwire] {} could not be read for what it carries: {}", copy.getFileName(), e.toString());
+            return Map.of();
+        }
+    }
+
+    @Override
     public List<Path> findNeeded(List<Path> users, Map<String, List<Path>> carried) {
         try {
-            return CarriedNeeds.findNeeded(users, carried, copy -> {
-                try {
-                    return UpdateDiffer.readEntries(copy);
-                } catch (ModJarException e) {
-                    LOGGER.info("[Hotwire] {} could not be read for what it carries: {}", copy.getFileName(),
-                            e.toString());
-                    return Map.of();
-                }
-            }, this::readRunningOf);
+            return CarriedNeeds.findNeeded(users, carried, UpdateSupport::readCarried, this::readRunningOf);
         } catch (IOException e) {
             LOGGER.info("[Hotwire] what the add's jars name could not be read: {}", e.toString());
             return List.of();

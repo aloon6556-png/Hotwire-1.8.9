@@ -10,9 +10,11 @@ import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -191,6 +194,45 @@ public final class MergedMembers {
         }
         Marks marks = findMarks(type);
         return marks == null ? null : marks.findModOfEvery(method);
+    }
+
+    /**
+     * The mods with a hook in this method as it runs now. The code of a hook that came in while the game ran is in a
+     * class that the JVM leaves out of stack traces, so a trace alone does not tell.
+     */
+    public static Set<String> findHooking(Class<?> type, String method) {
+        byte[] bytes = Fields.findRunningBytes(type);
+        if (bytes == null) {
+            return Set.of();
+        }
+        Set<String> mods = new LinkedHashSet<>();
+        new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public @Nullable MethodVisitor visitMethod(int access, String name, String desc,
+                    @Nullable String signature, String @Nullable [] exceptions) {
+                return !name.equals(method) ? null : new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner, String called, String calledDesc,
+                            boolean onInterface) {
+                        this.note(called);
+                    }
+
+                    @Override
+                    public void visitInvokeDynamicInsn(String called, String calledDesc, Handle bootstrap,
+                            Object... arguments) {
+                        this.note(called);
+                    }
+
+                    private void note(String called) {
+                        String mod = findMergedModByName(called);
+                        if (mod != null) {
+                            mods.add(mod);
+                        }
+                    }
+                };
+            }
+        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return mods;
     }
 
     public static @Nullable String findMergedModByName(String name) {

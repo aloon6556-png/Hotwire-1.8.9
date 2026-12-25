@@ -38,7 +38,13 @@ public final class SaveHooks {
             "write", "parse", "copyOf", "setTagData", "method_12410", "method_61793", "method_61794", "method_158",
             "method_7384", "method_7397",
 
-            "read", "method_2992", "method_2993");
+            "read", "method_2992", "method_2993",
+
+            // 1.8.9's: Entity's, BlockEntity's, AnvilChunkStorage's, WorldData's, PlayerInventory's, SavedData's and
+            // ServerListEntry's.
+            "m_41340873", "m_74481061", "m_61937125", "m_30953923", "m_28732435", "m_51611787",
+            "m_55164141", "m_08722866", "m_43943072", "m_84113770", "m_09113444", "m_73793628",
+            "m_47532111", "m_69835843", "m_21155264", "m_67013488", "m_18974597", "m_24508005");
 
     private static final Set<String> SAVED_TYPES = Set.of("net/minecraft/nbt/CompoundTag",
             "net/minecraft/world/level/storage/ValueInput", "net/minecraft/world/level/storage/ValueOutput",
@@ -46,12 +52,13 @@ public final class SaveHooks {
             "net/minecraft/nbt/ListTag", "net/minecraft/class_2499",
             "net/minecraft/world/level/storage/ValueInput$TypedInputList", "net/minecraft/class_11368$class_11369",
             "net/minecraft/world/level/storage/ValueOutput$TypedOutputList", "net/minecraft/class_11372$class_11373",
-            "net/minecraft/world/level/chunk/storage/SerializableChunkData", "net/minecraft/class_2852");
+            "net/minecraft/world/level/chunk/storage/SerializableChunkData", "net/minecraft/class_2852",
+            "net/minecraft/unmapped/C_74087615", "net/minecraft/unmapped/C_79370641");
 
     private static final Map<String, String> COPY_POINTS = Map.of(
             "restoreFrom", "net/minecraft/server/level/ServerPlayer", "method_14203", "net/minecraft/class_3222",
             "convertTo", "net/minecraft/world/entity/Mob", "method_29243", "net/minecraft/class_1308",
-            "method_63631", "net/minecraft/class_1308");
+            "method_63631", "net/minecraft/class_1308", "m_19385233", "net/minecraft/unmapped/C_40996800");
     private static final MethodHandle RUN;
 
     static {
@@ -188,7 +195,7 @@ public final class SaveHooks {
     }
 
     private static final Set<String> LIST_ENTRIES = Set.of("net/minecraft/client/multiplayer/ServerData",
-            "net/minecraft/class_642");
+            "net/minecraft/class_642", "net/minecraft/unmapped/C_91543234");
 
     private static void addIfOf(Collection<String> mods, String mixin, String why, Map<String, String> found) {
         String mod = Linker.findMixinOwner(mixin.replace('.', '/'));

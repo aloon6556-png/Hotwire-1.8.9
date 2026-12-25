@@ -1,5 +1,6 @@
 package dev.moon.hotwire.switching;
 
+import dev.moon.hotwire.classfile.GameNames;
 import dev.moon.hotwire.report.ThreadFrames;
 import dev.moon.hotwire.telemetry.Telemetry;
 import java.util.ArrayList;
@@ -71,7 +72,7 @@ public final class SwitchTimes {
 
                 ThreadFrames.listThreads().forEach(thread -> {
                     if (!thread.equals(worker) && !thread.getName().startsWith("hotwire-")
-                            && !thread.getName().equals("Render thread")) {
+                            && !thread.getName().equals(GameNames.DRAW_THREAD)) {
                         return;
                     }
                     StackTraceElement[] frames = thread.getStackTrace();

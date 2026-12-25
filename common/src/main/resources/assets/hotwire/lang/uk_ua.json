@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s завантажено. Увімкни його перемикачем.",
   "hotwire.store.pack.turned_on": "%s увімкнено.",
   "hotwire.store.pack.turned_off": "%s вимкнено.",
-  "hotwire.store.pack.shader_needs_iris": "Шейдерам потрібен Iris! Спершу візьми його на вкладці «Моди».",
+  "hotwire.store.pack.shader_needs_iris": "Шейдерам потрібен Cera! Спершу візьми його на вкладці «Моди».",
   "hotwire.store.pack.failed": "%s не вдалося перемкнути: %s",
   "hotwire.store.local": "Локальні файли",
   "hotwire.store.local_back": "Огляд Modrinth",

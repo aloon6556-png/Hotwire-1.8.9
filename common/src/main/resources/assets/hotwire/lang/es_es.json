@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s está descargado. Actívalo con su interruptor.",
   "hotwire.store.pack.turned_on": "%s está activado.",
   "hotwire.store.pack.turned_off": "%s está desactivado.",
-  "hotwire.store.pack.shader_needs_iris": "¡Los shaders necesitan Iris! Consíguelo primero en la pestaña de Mods.",
+  "hotwire.store.pack.shader_needs_iris": "¡Los shaders necesitan Cera! Consíguelo primero en la pestaña de Mods.",
   "hotwire.store.pack.failed": "%s no se pudo cambiar: %s",
   "hotwire.store.local": "Archivos locales",
   "hotwire.store.local_back": "Explorar Modrinth",

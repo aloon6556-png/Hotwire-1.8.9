@@ -53,7 +53,7 @@ import org.slf4j.LoggerFactory;
 
 public final class ModStore {
     private static final Logger LOGGER = LoggerFactory.getLogger(ModStore.class);
-    private static final String LOADER = "fabric";
+    private static final String LOADER = "ornithe";
 
     private final UpdateCheck check;
     private final StoreModel model;

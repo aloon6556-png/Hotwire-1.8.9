@@ -2,6 +2,7 @@ package dev.moon.hotwire.redefine;
 
 import dev.moon.hotwire.classfile.ClassHeader;
 import dev.moon.hotwire.concurrent.Parallel;
+import dev.moon.hotwire.jar.WidenerUses;
 import dev.moon.hotwire.jvm.LoadedClassList;
 import dev.moon.hotwire.mixin_copy.AppliedMixins;
 import dev.moon.hotwire.mixin_copy.MixinCopy;
@@ -571,7 +572,11 @@ public final class ClassRebuilder {
         Set<String> batchDucks = BatchShapes.findDucksGained(current, mixed, anyClass);
         if (!batchDucks.isEmpty()) {
             LOGGER.info("[Hotwire] the classes rebuilt gain the interfaces {}", batchDucks);
-            AccessBridge.openTypes(BatchShapes.findShutTypes(batchDucks, anyClass));
+            WidenerUses.Openings used = BatchShapes.findShutUses(batchDucks, anyClass);
+            Set<String> shut = BatchShapes.findShutTypes(batchDucks, anyClass);
+            shut.addAll(used.classes());
+            AccessBridge.openTypes(shut);
+            AccessBridge.openMembers(used.members());
         }
         Set<String> batchMoved = BatchShapes.findMethodsGained(current, mixed);
         batchMoved.addAll(BatchShapes.findDefaultsGained(batchDucks, anyClass));

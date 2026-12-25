@@ -1,6 +1,7 @@
 package dev.moon.hotwire.rebuild;
 
 import dev.moon.hotwire.config.AtomicFiles;
+import dev.moon.hotwire.jar.JarPaths;
 import dev.moon.hotwire.jvm.ClassPathIndex;
 import dev.moon.hotwire.jvm.JvmAccess;
 import dev.moon.hotwire.jvm.JvmAccessException;
@@ -107,9 +108,14 @@ public final class KnotInternals {
         }
     }
 
+    // Knot keeps the real place of every jar, and a mods folder can be reached through a link, as OneClient's are.
+    private static Path findOnClassPath(Path jar) {
+        return JarPaths.findKeysOf(jar, new HashMap<>()).getLast();
+    }
+
     @SuppressWarnings("checkstyle:IllegalCatch")
     public static void dropFromClassPath(Path jar) throws IOException {
-        Path wanted = jar.toAbsolutePath().normalize();
+        Path wanted = findOnClassPath(jar);
         ClassPathIndex.drop(wanted);
         Reach reach = reach();
         if (reach == null) {
@@ -185,8 +191,8 @@ public final class KnotInternals {
         synchronized (lock) {
             for (Iterator<? extends Map.Entry<?, ?>> cached = byUrl.entrySet().iterator(); cached.hasNext();) {
                 Map.Entry<?, ?> entry = cached.next();
-                if (entry.getValue() instanceof JarFile open && wanted.equals(Path.of(open.getName())
-                        .toAbsolutePath().normalize())) {
+                if (entry.getValue() instanceof JarFile open && wanted.equals(findOnClassPath(
+                        Path.of(open.getName())))) {
                     cached.remove();
                     urlOf.remove(open);
                     open.close();
@@ -198,8 +204,8 @@ public final class KnotInternals {
     }
 
     public static void renameOnClassPath(Path jar, Path renamed) throws IOException {
-        Path wanted = jar.toAbsolutePath().normalize();
-        Path now = renamed.toAbsolutePath().normalize();
+        Path wanted = findOnClassPath(jar);
+        Path now = findOnClassPath(renamed);
         ClassPathIndex.drop(wanted);
         Reach reach = reach();
         if (reach == null) {
@@ -227,7 +233,7 @@ public final class KnotInternals {
 
     @SuppressWarnings("checkstyle:IllegalCatch")
     static void renameInPlace(URLClassLoader urls, Path jar, Path renamed) throws IOException {
-        Path wanted = jar.toAbsolutePath().normalize();
+        Path wanted = findOnClassPath(jar);
         try {
             MethodHandles.Lookup trusted = JvmAccess.findTrustedLookup();
             Class<?> pathType = Class.forName("jdk.internal.loader.URLClassPath");
@@ -256,7 +262,7 @@ public final class KnotInternals {
             HashMap<?, ?> byUrl = (HashMap<?, ?>) trusted.findStaticVarHandle(cache, "fileCache", HashMap.class).get();
             HashMap<?, ?> urlOf = (HashMap<?, ?>) trusted.findStaticVarHandle(cache, "urlCache", HashMap.class).get();
             Object cacheLock = findCacheLock(trusted, cache);
-            URL to = renamed.toAbsolutePath().normalize().toUri().toURL();
+            URL to = findOnClassPath(renamed).toUri().toURL();
             boolean opened;
             try {
                 synchronized (classPath) {
@@ -320,7 +326,7 @@ public final class KnotInternals {
     }
 
     public static String describeOpenZips(Path jar) {
-        Path wanted = jar.toAbsolutePath().normalize();
+        Path wanted = findOnClassPath(jar);
         try {
             MethodHandles.Lookup trusted = JvmAccess.findTrustedLookup();
             Class<?> sourceType = Class.forName(ZipFile.class.getName() + "$Source");
@@ -333,7 +339,7 @@ public final class KnotInternals {
             synchronized (files) {
                 for (Object key : files.keySet()) {
                     File file = (File) fileOf.get(key);
-                    if (file != null && wanted.equals(file.toPath().toAbsolutePath().normalize())) {
+                    if (file != null && wanted.equals(findOnClassPath(file.toPath()))) {
                         out.append("an open zip file of the JDK's holds it");
                     }
                 }

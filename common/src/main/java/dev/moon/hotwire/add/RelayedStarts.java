@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory;
 
 public final class RelayedStarts {
     private static final Logger LOGGER = LoggerFactory.getLogger(RelayedStarts.class);
-    private static final Set<String> STARTS = Set.of("main", "client", "server");
+    private static final Set<String> STARTS = Set.of("main", "client", "server", "init", "client-init", "server-init");
     private static final String RELAY = "invokeEntrypoints";
     private static final String RELAY_DESCRIPTOR = "(Ljava/lang/String;Ljava/lang/Class;Ljava/util/function/Consumer;)V";
 

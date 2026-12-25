@@ -31,9 +31,10 @@ final class StartOnlyKeys {
             "sodium:config_api_user", "mm:early_risers");
 
     private static final Set<String> TOOLS = Set.of("fabric-datagen", "fabric-gametest", "fabric-client-gametest");
-    private static final Set<String> START_KINDS = Set.of("main", "client", "server", "preLaunch");
+    private static final Set<String> START_KINDS = Set.of("main", "client", "server", "preLaunch",
+            "init", "client-init", "server-init");
     private static final Set<String> START_METHODS = Set.of("onInitialize", "onInitializeClient",
-            "onInitializeServer", "onPreLaunch");
+            "onInitializeServer", "onPreLaunch", "init", "initClient", "initServer");
     private static final String LOADER = "net/fabricmc/loader/api/FabricLoader";
     private static final String KIWI = "kiwi";
 

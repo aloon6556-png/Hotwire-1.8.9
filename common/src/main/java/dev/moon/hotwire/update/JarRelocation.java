@@ -163,7 +163,7 @@ public final class JarRelocation {
         for (Map<String, byte[]> nested : findGoingAlong(entries, takes).values()) {
             JsonObject manifest = readManifest(nested);
             if ((manifest.has("mixins") && !manifest.getAsJsonArray("mixins").isEmpty())
-                    || (manifest.has("entrypoints") && !manifest.getAsJsonObject("entrypoints").isEmpty())) {
+                    || (manifest.has("entrypoints") && manifest.getAsJsonObject("entrypoints").size() > 0)) {
                 into.add(manifest.get("id").getAsString());
             }
             collectWithState(nested, takes, into);

@@ -1,0 +1,143 @@
+package dev.moon.hotwire.fabric;
+
+import dev.moon.hotwire.classfile.GameNames;
+import dev.moon.hotwire.fabric.version.Spellings;
+import dev.moon.hotwire.redefine.FieldSlots;
+import dev.moon.hotwire.registration.Fields;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.world.ClientWorld;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+final class WorldRendererReset {
+    private static final int DEPTH = 6;
+
+    private static final int EACH = 2;
+    private static final Logger LOGGER = LoggerFactory.getLogger(WorldRendererReset.class);
+
+    private static volatile boolean closed;
+
+    private WorldRendererReset() {
+    }
+
+    static boolean holdsAny(List<Class<?>> types) {
+        Minecraft game = Minecraft.getInstance();
+        List<Class<?>> mods = types.stream().filter(type -> !isGame(type)).toList();
+        if (Spellings.findWorld() == null || mods.isEmpty()) {
+            return false;
+        }
+        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        Map<Class<?>, Integer> queued = new HashMap<>();
+        Deque<Object> level = new ArrayDeque<>(List.of(game.worldRenderer));
+        for (int depth = 0; depth <= DEPTH && !level.isEmpty(); depth++) {
+            Deque<Object> next = new ArrayDeque<>();
+            for (Object object : level) {
+                if (!seen.add(object)) {
+                    continue;
+                }
+                for (Class<?> type : mods) {
+                    if (type.isInstance(object)) {
+                        return true;
+                    }
+                }
+                addFields(object, next, queued);
+            }
+            level = next;
+        }
+        return false;
+    }
+
+    private static void addFields(Object object, Deque<Object> into, Map<Class<?>, Integer> queued) {
+        for (FieldSlots.Slot field : Fields.getReferenceFields(object.getClass(), false)) {
+            Object inField = read(field, object);
+            if (inField instanceof Object[] array) {
+                for (Object one : array) {
+                    offer(one, into, queued);
+                }
+            } else {
+                offer(inField, into, queued);
+            }
+        }
+    }
+
+    private static void offer(@Nullable Object object, Deque<Object> into, Map<Class<?>, Integer> queued) {
+        if (object != null && !object.getClass().isArray() && !isJdk(object.getClass())
+                && !(object instanceof Minecraft) && queued.merge(object.getClass(), 1, Integer::sum) <= EACH) {
+            into.add(object);
+        }
+    }
+
+    private static @Nullable Object read(FieldSlots.Slot field, Object object) {
+        try {
+            return field.get(object);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static boolean isGame(Class<?> type) {
+        String name = type.getName();
+        return GameNames.isGame(name);
+    }
+
+    private static boolean isJdk(Class<?> type) {
+        String name = type.getName();
+        return name.startsWith("java.") || name.startsWith("javax.") || name.startsWith("jdk.")
+                || name.startsWith("sun.");
+    }
+
+    static void close() {
+        Minecraft game = Minecraft.getInstance();
+        if (Spellings.findWorld() == null || closed) {
+            return;
+        }
+        closed = true;
+        GameParts.getHoldWork().runNextAtFrameEdge(WorldRendererReset::open);
+        try {
+            setLevel(game, null);
+        } catch (RuntimeException e) {
+            LOGGER.info("[Hotwire] a chunk build under way threw as the world's renderer closed: {}", e.toString());
+        }
+        LOGGER.info("[Hotwire] the world's renderer was closed before the classes that built it change");
+    }
+
+    static boolean isClosed() {
+        return closed;
+    }
+
+    private static void open() {
+        Minecraft game = Minecraft.getInstance();
+        if (!closed) {
+            return;
+        }
+        closed = false;
+        if (Spellings.findWorld() != null) {
+            setLevel(game, Spellings.findWorld());
+        }
+    }
+
+    private static void setLevel(Minecraft game, @Nullable ClientWorld level) {
+        Spellings.setRendererLevel(game, level);
+    }
+
+    static void run() {
+        Minecraft game = Minecraft.getInstance();
+        if (closed) {
+            open();
+            return;
+        }
+        if (Spellings.findWorld() == null) {
+            return;
+        }
+        Spellings.markAllChanged(game);
+    }
+}

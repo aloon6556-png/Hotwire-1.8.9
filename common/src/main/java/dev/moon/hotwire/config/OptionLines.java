@@ -16,7 +16,11 @@ import org.slf4j.LoggerFactory;
 public final class OptionLines {
     private static final Logger LOGGER = LoggerFactory.getLogger(OptionLines.class);
 
-    private static final Set<String> LEFT_OUT_ON_PURPOSE = Set.of("fullscreenResolution");
+    // On 1.8.9 OneConfig puts the packs under names of its own once the game has saved, as the file is shared with newer
+    // versions: a line of them carried along would be the choice of before, and would win. A newer version leaves out
+    // fullscreenResolution on purpose; 1.8.9 does not know that line, so here it is carried like any other.
+    private static final Set<String> LEFT_OUT_ON_PURPOSE = Set.of("oneconfig_legacy_resourcePacks",
+            "oneconfig_legacy_incompatibleResourcePacks");
 
     private static @Nullable Map<String, String> kept;
 
@@ -39,7 +43,7 @@ public final class OptionLines {
         try {
             if (Files.exists(file)) {
                 for (String line : AtomicFiles.readAllLines(file)) {
-                    int colon = line.indexOf(':');
+                    int colon = findColon(line);
                     if (colon > 0) {
                         lines.put(line.substring(0, colon), line.substring(colon + 1));
                     }
@@ -55,6 +59,11 @@ public final class OptionLines {
                 kept = lines;
             }
         }
+    }
+
+    // A mod may name its key with a colon in it, and a key's value has none.
+    private static int findColon(String line) {
+        return line.startsWith("key_") ? line.lastIndexOf(':') : line.indexOf(':');
     }
 
     public static synchronized void keep(String name, String value) {
@@ -123,7 +132,7 @@ public final class OptionLines {
         }
 
         private void note() {
-            int colon = this.line.indexOf(":");
+            int colon = findColon(this.line.toString());
             if (colon > 0) {
                 this.written.put(this.line.substring(0, colon), this.line.substring(colon + 1));
             }

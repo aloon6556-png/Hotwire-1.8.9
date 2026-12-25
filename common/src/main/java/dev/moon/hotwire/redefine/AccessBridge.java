@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -111,6 +112,16 @@ public final class AccessBridge {
             LOGGER.info("[Hotwire] the interfaces gained name {}, shut to their callers: the bridge opens them",
                     opened);
             Linker.open(new WidenerUses.Openings(opened, Set.of()));
+        }
+    }
+
+    static void openMembers(Set<String> shut) {
+        Set<String> opened = new TreeSet<>(shut);
+        opened.removeAll(Linker.getOpenings().members());
+        if (!opened.isEmpty()) {
+            LOGGER.info("[Hotwire] the interfaces gained use {}, shut to all but the classes beside them: the bridge"
+                    + " opens them", opened);
+            Linker.open(new WidenerUses.Openings(Set.of(), opened));
         }
     }
 

@@ -287,9 +287,12 @@ public final class FindBrokenPanel extends Sheet {
 
     private void showReopenQuestion(BrokenModRun run) {
         boolean restoring = run.getPhase() == BrokenModRun.Phase.RESTORING;
-        this.title.set(Lang.get("hotwire.find.reopen.title"));
-        this.body.with(Kit.text(Lang.get("hotwire.find.reopen.line")).wrap());
-        this.buttons.with(Kit.space(), this.setLead(Kit.lead(Lang.get("hotwire.find.reopen.yes"), () -> {
+        // A server is left, not saved and opened again, so the words are the ones of a switch that leaves it.
+        boolean leaves = this.game.isWorldLeftOnly();
+        this.title.set(Lang.get(leaves ? "hotwire.reopen.title.leave" : "hotwire.find.reopen.title"));
+        this.body.with(Kit.text(Lang.get(leaves ? "hotwire.reopen.plan.leave" : "hotwire.find.reopen.line")).wrap());
+        String yes = leaves ? "hotwire.reopen.leave_and_switch" : "hotwire.find.reopen.yes";
+        this.buttons.with(Kit.space(), this.setLead(Kit.lead(Lang.get(yes), () -> {
             run.allowWorldReopen();
             this.showRun();
         })), restoring ? Kit.push(Lang.get("hotwire.find.cut_off.leave"), () -> {
@@ -377,7 +380,7 @@ public final class FindBrokenPanel extends Sheet {
             }
         }
         BrokenModRun run = BrokenModRun.getCurrent();
-        boolean waits = this.open() && this.view == View.ROUND && run != null
+        boolean waits = this.open() && this.view == View.ROUND && run != null && !run.needsWorldReopen()
                 && (run.getPhase() == BrokenModRun.Phase.SWITCHING || run.getPhase() == BrokenModRun.Phase.RESTORING);
         this.idle = waits && !this.game.getProgress().isBusy() ? this.idle + dt : 0;
         if (waits && this.idle > STUCK && !this.stoppable) {

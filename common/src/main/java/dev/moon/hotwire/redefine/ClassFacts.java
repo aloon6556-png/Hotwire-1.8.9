@@ -56,6 +56,7 @@ public final class ClassFacts {
     public ClassFacts(LoadedClassBytes defined, Function<Class<?>, @Nullable Path> codeJar,
             Predicate<String> readAsFiled, Supplier<CacheStore> store) {
         this(defined, codeJar, readAsFiled, store, null);
+        ClassPathIndex.onLeaving(this::letGo);
     }
 
     ClassFacts(LoadedClassBytes defined, Function<Class<?>, @Nullable Path> codeJar, Predicate<String> readAsFiled,
@@ -220,6 +221,14 @@ public final class ClassFacts {
             listed.ifPresent(ClassFacts::close);
         }
         this.listings.clear();
+    }
+
+    // A jar that is about to be renamed must not wait for the next look to end: Windows renames no open file.
+    private void letGo(Path jar) {
+        Optional<ZipFile> listed = this.listings.remove(jar);
+        if (listed != null) {
+            listed.ifPresent(ClassFacts::close);
+        }
     }
 
     private @Nullable ZipEntry findListed(Path jar, String file) {

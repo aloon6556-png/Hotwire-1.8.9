@@ -53,6 +53,9 @@ final class FieldGiveBacks {
                 String descriptor = field.getType().descriptorString();
 
                 if (original != null && !ClassFileSummary.isDeclaredBy(original, field.getName(), descriptor)) {
+                    if (holder != null && isHandedToAnother(field, mod)) {
+                        mine.add(new FieldReferences.Replacement(field, holder, value, null));
+                    }
                     continue;
                 }
 
@@ -68,6 +71,10 @@ final class FieldGiveBacks {
                 boolean handed = holder == null && looksInto;
                 if (original != null && !handed
                         && ClassFileSummary.isSetAgainLater(original, field.getName(), descriptor, holder == null)) {
+                    if (holder == null && ClassFileSummary.isEmptySlot(original, field.getName(), descriptor)) {
+                        mine.add(new FieldReferences.Replacement(field, null, value, null));
+                        continue;
+                    }
                     LOGGER.info("[Hotwire] {}.{} keeps {}'s object: its class sets it again over its life",
                             declaring.getName(), field.getName(), mod);
                     continue;
@@ -108,6 +115,16 @@ final class FieldGiveBacks {
                 }
             }
         }
+    }
+
+    // A field another mod's mixin added for others to hand something to. Until somebody does it is null, so that is
+    // what its readers know.
+    private static boolean isHandedToAnother(FieldSlots.Slot field, String mod) throws ReflectiveOperationException {
+        Class<?> declaring = field.getDeclaringClass();
+        String adder = MergedMembers.findMergedMod(declaring.getDeclaredField(field.getName()));
+        byte[] running = adder == null || adder.equals(mod) ? null : Fields.findRunningBytes(declaring);
+        return running != null
+                && ClassFileSummary.isOnlyHandedOver(running, field.getName(), field.getType().descriptorString());
     }
 
     static boolean isModsMixin(Throwable thrown) {

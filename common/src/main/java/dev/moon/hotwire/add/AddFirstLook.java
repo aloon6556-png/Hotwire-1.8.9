@@ -36,6 +36,7 @@ public final class AddFirstLook {
     private static final Pattern VERSION = Pattern.compile("\\d+\\.\\d+(?:\\.\\d+)?");
     private static final byte[] GAME = "net/minecraft/".getBytes(StandardCharsets.ISO_8859_1);
     private static final byte[] INTERMEDIARY = "class_".getBytes(StandardCharsets.ISO_8859_1);
+    private static final byte[] ORNITHE = "unmapped/C_".getBytes(StandardCharsets.ISO_8859_1);
     private static final Pattern GAME_CLASS = Pattern.compile("net/minecraft/(?:(class_\\d+)|[a-z_]+/[A-Za-z_$/]*)");
 
     private AddFirstLook() {
@@ -90,6 +91,9 @@ public final class AddFirstLook {
         } catch (IOException e) {
             return Optional.empty();
         }
+        if (intermediary && names == Names.INTERMEDIARY && isOfOtherIntermediary(jar)) {
+            return Optional.of(Lang.get("hotwire.add.legacy_fabric", manifest.name()));
+        }
         if (intermediary && names == Names.OWN) {
             return Optional.of(Lang.get("hotwire.add.other_names", manifest.name(), "26.1 or newer"));
         }
@@ -125,9 +129,31 @@ public final class AddFirstLook {
     }
 
     private static boolean isIntermediary(byte[] bytes, int at) {
-        int digit = at + INTERMEDIARY.length;
+        return isNumbered(bytes, at, INTERMEDIARY) || isNumbered(bytes, at, ORNITHE);
+    }
+
+    private static boolean isNumbered(byte[] bytes, int at, byte[] prefix) {
+        int digit = at + prefix.length;
         return digit < bytes.length && bytes[digit] >= '0' && bytes[digit] <= '9'
-                && Arrays.equals(bytes, at, digit, INTERMEDIARY, 0, INTERMEDIARY.length);
+                && Arrays.equals(bytes, at, digit, prefix, 0, prefix.length);
+    }
+
+    // Legacy Fabric numbers 1.8.9's classes in its own way, and a mod built on that finds none of them here.
+    private static boolean isOfOtherIntermediary(JarView jar) {
+        boolean other = false;
+        try {
+            for (byte[] bytes : jar.getOwnClasses().bytes().values()) {
+                for (int at = ClassBytes.find(bytes, GAME, 0); at >= 0; at = ClassBytes.find(bytes, GAME, at + 1)) {
+                    if (isNumbered(bytes, at + GAME.length, ORNITHE)) {
+                        return false;
+                    }
+                    other |= isNumbered(bytes, at + GAME.length, INTERMEDIARY);
+                }
+            }
+        } catch (IOException e) {
+            return false;
+        }
+        return other;
     }
 
     private static boolean isOwnName(byte[] bytes, int at, Map<String, Boolean> here, Predicate<String> isHere) {

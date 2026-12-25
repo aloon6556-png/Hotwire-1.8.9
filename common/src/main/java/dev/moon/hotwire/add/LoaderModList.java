@@ -452,7 +452,8 @@ public final class LoaderModList {
         }
     }
 
-    private static final Set<String> OWN_KEYS = Set.of("main", "client", "server", "preLaunch");
+    private static final Set<String> OWN_KEYS = Set.of("main", "client", "server", "preLaunch",
+            "init", "client-init", "server-init");
 
     @SuppressWarnings("unchecked")
     public static Set<Object> findHanded(Collection<String> mods) {

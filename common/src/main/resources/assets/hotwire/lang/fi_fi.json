@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s on ladattu. Kytke se päälle sen kytkimestä.",
   "hotwire.store.pack.turned_on": "%s on päällä.",
   "hotwire.store.pack.turned_off": "%s on pois päältä.",
-  "hotwire.store.pack.shader_needs_iris": "Varjostimet vaativat Irisin! Hae se ensin Modit-välilehdeltä.",
+  "hotwire.store.pack.shader_needs_iris": "Varjostimet vaativat Ceran! Hae se ensin Modit-välilehdeltä.",
   "hotwire.store.pack.failed": "Kohdetta %s ei voitu vaihtaa: %s",
   "hotwire.store.local": "Paikalliset tiedostot",
   "hotwire.store.local_back": "Selaa Modrinthia",

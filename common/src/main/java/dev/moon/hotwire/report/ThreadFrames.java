@@ -1,5 +1,6 @@
 package dev.moon.hotwire.report;
 
+import dev.moon.hotwire.classfile.GameNames;
 import dev.moon.hotwire.switching.SwitchTimes;
 import dev.moon.hotwire.telemetry.Telemetry;
 import java.lang.management.LockInfo;
@@ -51,9 +52,10 @@ public final class ThreadFrames extends Throwable implements Telemetry.Grouped {
     public static @Nullable ThreadFrames findGameAndWorkers() {
         List<StackTraceElement[]> stacks = new ArrayList<>();
         Thread.getAllStackTraces().forEach((thread, stack) -> {
-            if (thread.getName().equals("Render thread")) {
+            if (thread.getName().equals(GameNames.DRAW_THREAD)) {
                 stacks.addFirst(stack);
-            } else if (thread.getName().startsWith("Worker-") && Arrays.stream(stack)
+            } else if ((thread.getName().startsWith("Worker-") || thread.getName().startsWith("Chunk Batcher"))
+                    && Arrays.stream(stack)
                     .anyMatch(frame -> !frame.getClassName().startsWith("java.")
                             && !frame.getClassName().startsWith("jdk."))) {
                 stacks.add(stack);
@@ -67,7 +69,7 @@ public final class ThreadFrames extends Throwable implements Telemetry.Grouped {
 
         Thread running = SwitchTimes.findRunning();
         Thread.getAllStackTraces().forEach((thread, stack) -> {
-            if (thread.getName().equals("Render thread")) {
+            if (thread.getName().equals(GameNames.DRAW_THREAD)) {
                 stacks.addFirst(stack);
             } else if (thread.equals(running) || thread.getName().equals("Server thread")
                     || (thread.getName().startsWith("hotwire-")

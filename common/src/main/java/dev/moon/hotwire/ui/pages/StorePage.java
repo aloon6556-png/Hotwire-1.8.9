@@ -54,10 +54,11 @@ public final class StorePage {
         }
     }
 
-    private static final List<String> LOADERS = List.of("fabric", "quilt", "forge", "neoforge", "legacy-fabric",
-            "ornithe", "babric", "liteloader", "rift", "modloader", "nilloader", "paper", "purpur", "spigot",
+    private static final List<String> LOADERS = List.of("ornithe", "legacy-fabric", "fabric", "quilt", "forge",
+            "neoforge", "babric", "liteloader", "rift", "modloader", "nilloader", "paper", "purpur", "spigot",
             "bukkit", "folia", "sponge", "velocity", "bungeecord", "waterfall");
-    private static final List<ModrinthClient.Kind> KINDS = List.of(ModrinthClient.Kind.values());
+    private static final List<ModrinthClient.Kind> KINDS = List.of(ModrinthClient.Kind.MOD,
+            ModrinthClient.Kind.RESOURCE_PACK, ModrinthClient.Kind.SHADER);
     private static final int SIDEBAR = 132;
     private static final int ROW = 34;
     private static final int ICON = IconPixels.STORE_BOX;
@@ -275,7 +276,7 @@ public final class StorePage {
             if (kind == ModrinthClient.Kind.MOD) {
                 this.sideBody.with(this.makeBrowse(client.getBrowseLoader(), this.loader, LOADERS, true));
             } else if (kind == ModrinthClient.Kind.SHADER) {
-                this.sideBody.with(Kit.text("Iris", Palette.FAINT));
+                this.sideBody.with(Kit.text("Cera", Palette.FAINT));
             }
         }
         if (kind == ModrinthClient.Kind.MOD && this.openSection("hotwire.store.runs_on")) {

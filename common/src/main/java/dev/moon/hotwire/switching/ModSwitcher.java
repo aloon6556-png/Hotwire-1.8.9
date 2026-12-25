@@ -277,6 +277,12 @@ public final class ModSwitcher {
         }
     }
 
+    /** For a mod that keeps its data in the world's own objects, and so changes while no world is open. */
+    public void noteWorldBound(String id) {
+        this.overBudget.add(Set.of(id));
+        this.worldBound.add(Set.of(id));
+    }
+
     public boolean needsReopen(SwitchPlan plan) {
         return !plan.isRefused() && this.isWorldBound(plan);
     }

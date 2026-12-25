@@ -5,6 +5,7 @@ import dev.moon.hotwire.config.HotwireSettings;
 import dev.moon.hotwire.dev.DevMod;
 import dev.moon.hotwire.dev.DevSession;
 import dev.moon.hotwire.jar.JarNames;
+import dev.moon.hotwire.jar.JarPaths;
 import dev.moon.hotwire.jar.JarScans;
 import dev.moon.hotwire.jar.ModIndex;
 import dev.moon.hotwire.jar.ModJar;
@@ -19,8 +20,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,6 +37,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.CustomValue;
 import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.fabricmc.loader.api.metadata.ModOrigin;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -121,6 +125,18 @@ public final class EarlyModsReader {
         return mod.containsCustomValue("fabric-loom:generated");
     }
 
+    // The game ran the first of the names Hotwire kept off; without them the file that changed last is the mod.
+    private static boolean isTakenOver(Path file, Path before, List<String> keptOff) {
+        if (!keptOff.isEmpty()) {
+            String ran = keptOff.getFirst() + DisabledJars.SUFFIX;
+            boolean isRan = file.getFileName().toString().equals(ran);
+            if (isRan || before.getFileName().toString().equals(ran)) {
+                return isRan;
+            }
+        }
+        return isNewer(file, before);
+    }
+
     private static boolean isNewer(Path file, Path than) {
         try {
             return Files.getLastModifiedTime(file).compareTo(Files.getLastModifiedTime(than)) > 0;
@@ -146,23 +162,23 @@ public final class EarlyModsReader {
         Map<String, Path> jarOf = new HashMap<>();
         Set<String> topLevel = new HashSet<>();
         Map<String, ModJar> disabled = new HashMap<>();
-        for (ModIndex.Entry entry : snapshot.mods()) {
-            if (!entry.disabled()) {
-                String id = entry.jar().manifest().id();
-                jars.add(entry.jar());
-                topLevel.add(id);
-                jarOf.put(id, entry.file());
-            }
+        Map<String, List<Path>> doubles = new HashMap<>();
+        for (ModIndex.Entry entry : findRunning(snapshot.mods(), loader, doubles)) {
+            String id = entry.jar().manifest().id();
+            jars.add(entry.jar());
+            topLevel.add(id);
+            jarOf.put(id, entry.file());
         }
 
         Map<String, Path> disabledFile = new HashMap<>();
+        Map<String, List<String>> keptOff = new DoubleJars(loader.getConfigDir()).read();
         for (ModIndex.Entry entry : snapshot.mods()) {
             String id = entry.jar().manifest().id();
             if (!entry.disabled() || jarOf.containsKey(id) || loader.isModLoaded(id) || ModPolicy.isHotwire(id)) {
                 continue;
             }
             Path before = disabledFile.get(id);
-            if (before == null || isNewer(entry.file(), before)) {
+            if (before == null || isTakenOver(entry.file(), before, keptOff.getOrDefault(id, List.of()))) {
                 disabledFile.put(id, entry.file());
                 disabled.put(id, entry.jar());
             }
@@ -170,6 +186,8 @@ public final class EarlyModsReader {
         disabledFile.forEach((id, file) -> {
             topLevel.add(id);
             jarOf.put(id, file);
+            keptOff.getOrDefault(id, List.of()).stream().skip(1).map(mods::resolve)
+                    .forEach(jar -> doubles.computeIfAbsent(id, one -> new ArrayList<>()).add(jar));
         });
         for (ModContainer container : loader.getAllMods()) {
             String id = container.getMetadata().getId();
@@ -210,7 +228,45 @@ public final class EarlyModsReader {
         }
         scans.flush();
         jars.replaceAll(jar -> dropUnloadedTwins(jar, loader));
-        return new InstalledMods(jars, jarOf, topLevel, disabled);
+        InstalledMods installed = new InstalledMods(jars, jarOf, topLevel, disabled);
+        installed.rememberDoubles(doubles);
+        return installed;
+    }
+
+    // Of two jars of one mod the game runs one and leaves the other where it lies, so only the first is the mod.
+    private static Collection<ModIndex.Entry> findRunning(List<ModIndex.Entry> entries, FabricLoader loader,
+            Map<String, List<Path>> doubles) {
+        Map<String, ModIndex.Entry> running = new LinkedHashMap<>();
+        for (ModIndex.Entry entry : entries) {
+            if (entry.disabled()) {
+                continue;
+            }
+            String id = entry.jar().manifest().id();
+            ModIndex.Entry other = running.get(id);
+            boolean isChosen = other == null || isChosenOver(entry, other, loader);
+            if (isChosen) {
+                running.put(id, entry);
+            }
+            if (other != null) {
+                doubles.computeIfAbsent(id, one -> new ArrayList<>()).add((isChosen ? other : entry).file());
+            }
+        }
+        doubles.forEach((id, files) -> LOGGER.info("[Hotwire] {} is in the mods folder more than once: the game runs "
+                + "{} and leaves {}", id, running.get(id).file().getFileName(),
+                files.stream().map(Path::getFileName).toList()));
+        return running.values();
+    }
+
+    private static boolean isChosenOver(ModIndex.Entry entry, ModIndex.Entry other, FabricLoader loader) {
+        Set<Path> loaded = loader.getModContainer(entry.jar().manifest().id()).map(ModContainer::getOrigin)
+                .filter(origin -> origin.getKind() == ModOrigin.Kind.PATH).map(ModOrigin::getPaths).stream()
+                .flatMap(List::stream).flatMap(path -> JarPaths.findKeysOf(path).stream())
+                .collect(Collectors.toSet());
+        boolean runs = JarPaths.findKeysOf(entry.file()).stream().anyMatch(loaded::contains);
+        if (runs || JarPaths.findKeysOf(other.file()).stream().anyMatch(loaded::contains)) {
+            return runs;
+        }
+        return ModPolicy.isNewer(entry.jar().manifest().version(), other.jar().manifest().version());
     }
 
     private static ModJar dropUnloadedTwins(ModJar jar, FabricLoader loader) {

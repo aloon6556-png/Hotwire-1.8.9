@@ -154,6 +154,101 @@ final class ClassFileSummary {
         return false;
     }
 
+    static boolean isOnlyHandedOver(byte[] running, String name, String descriptor) {
+        ClassNode node = ClassNodes.read(running, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        boolean any = false;
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode insn : method.instructions) {
+                if (insn instanceof FieldInsnNode put && put.getOpcode() == Opcodes.PUTFIELD
+                        && put.owner.equals(node.name) && put.name.equals(name) && put.desc.equals(descriptor)) {
+                    if (!isPlainSetter(method, put)) {
+                        return false;
+                    }
+                    any = true;
+                }
+            }
+        }
+        return any;
+    }
+
+    // A private static that others hand something to through a plain setter, and that is tested for null wherever it is
+    // read: it starts out empty, and its class can do without. Inner classes could read it unseen.
+    static boolean isEmptySlot(byte[] original, String name, String descriptor) {
+        ClassNode node = ClassNodes.read(original, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        if (node.nestMembers != null || node.nestHostClass != null || node.fields.stream().noneMatch(field
+                -> field.name.equals(name) && field.desc.equals(descriptor)
+                && (field.access & Opcodes.ACC_PRIVATE) != 0)) {
+            return false;
+        }
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode insn : method.instructions) {
+                if (insn instanceof FieldInsnNode at && at.owner.equals(node.name) && at.name.equals(name)
+                        && at.desc.equals(descriptor)
+                        && !(at.getOpcode() == Opcodes.PUTSTATIC ? isPlainStaticSetter(method, at) : isTested(at))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // A static that nothing fills as its class is set up, and that may be read empty: Kotlin's lateinit may not.
+    static boolean startsEmpty(byte[] original, String name, String descriptor) {
+        ClassNode node = ClassNodes.read(original, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode insn : method.instructions) {
+                if (insn instanceof FieldInsnNode at && at.owner.equals(node.name) && at.name.equals(name)
+                        && at.desc.equals(descriptor) && (at.getOpcode() == Opcodes.PUTSTATIC
+                        ? method.name.equals("<clinit>") && !isNullBefore(at) : isLateinit(at))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean isLateinit(FieldInsnNode read) {
+        int seen = 0;
+        for (AbstractInsnNode at = read.getNext(); at != null && seen < CALL_REACH; at = at.getNext(), seen++) {
+            if (at instanceof MethodInsnNode call && call.name.equals("throwUninitializedPropertyAccessException")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Kotlin tests a copy and goes on with the value on the stack.
+    private static boolean isTested(FieldInsnNode read) {
+        AbstractInsnNode next = real(read.getNext());
+        return isNullTest(next != null && next.getOpcode() == Opcodes.DUP ? real(next.getNext()) : skipCopy(next));
+    }
+
+    private static boolean isPlainStaticSetter(MethodNode method, FieldInsnNode put) {
+        int given = (method.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+        AbstractInsnNode value = real(method.instructions.getFirst());
+        AbstractInsnNode called = value == null ? null : real(value.getNext());
+        if (isLoadOf(value, given) && called instanceof LdcInsnNode && real(called.getNext())
+                instanceof MethodInsnNode check && check.owner.equals("kotlin/jvm/internal/Intrinsics")) {
+            value = real(check.getNext());
+        }
+        AbstractInsnNode end = real(put.getNext());
+        return isLoadOf(value, given) && value != null && real(value.getNext()) == put
+                && end != null && end.getOpcode() == Opcodes.RETURN;
+    }
+
+    private static boolean isPlainSetter(MethodNode method, FieldInsnNode put) {
+        AbstractInsnNode self = real(method.instructions.getFirst());
+        AbstractInsnNode value = self == null ? null : real(self.getNext());
+        AbstractInsnNode end = real(put.getNext());
+        return !method.name.equals("<init>") && isLoadOf(self, 0) && isLoadOf(value, 1)
+                && value != null && real(value.getNext()) == put
+                && end != null && end.getOpcode() == Opcodes.RETURN;
+    }
+
+    private static boolean isLoadOf(@Nullable AbstractInsnNode at, int local) {
+        return at instanceof VarInsnNode load && load.getOpcode() == Opcodes.ALOAD && load.var == local;
+    }
+
     static Map<String, Set<String>> findLookupsGuarding(byte[] bytes) {
         ClassNode node = ClassNodes.read(bytes, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         Map<String, Set<String>> names = new HashMap<>();

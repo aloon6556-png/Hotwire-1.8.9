@@ -18,7 +18,8 @@ final class NewerJava {
 
     private static final int MAJOR_OFFSET = 44;
 
-    private static final Set<String> LOADED_AT_LAUNCH = Set.of("main", "client", "preLaunch");
+    private static final Set<String> LOADED_AT_LAUNCH = Set.of("main", "client", "preLaunch", "init",
+            "client-init");
 
     private NewerJava() {
     }

@@ -5,6 +5,7 @@ import dev.moon.hotwire.jar.AccessWidenerText;
 import dev.moon.hotwire.jar.ModJar;
 import dev.moon.hotwire.jar.WidenerUses;
 import dev.moon.hotwire.redefine.AccessBridge;
+import dev.moon.hotwire.redefine.InjectedInterfaces;
 import dev.moon.hotwire.redefine.Linker;
 import dev.moon.hotwire.redefine.Relocations;
 import dev.moon.hotwire.redefine.ShutOverrides;
@@ -177,6 +178,8 @@ final class AddWideners {
     }
 
     void openLoaded(ModJar part, @Nullable Path path, Collection<ModJar> all) {
+        InjectedInterfaces.register(part.manifest().id(), part.accessWidener()
+                .map(AccessWidenerText::getClauses).orElse(List.of()));
         List<AccessWidenerText.Clause> loaded = part.accessWidener()
                 .map(widener -> widener.getClausesOnLoadedClasses(this.engine::isLoaded)).orElse(List.of());
         List<WidenerUses.Use> uses = this.findUsesBeside(part, path, all);

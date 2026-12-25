@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s 已下載。用它的開關把它開啟。",
   "hotwire.store.pack.turned_on": "%s 已開啟。",
   "hotwire.store.pack.turned_off": "%s 已關閉。",
-  "hotwire.store.pack.shader_needs_iris": "光影需要 Iris！請先在模組分頁取得它。",
+  "hotwire.store.pack.shader_needs_iris": "光影需要 Cera！請先在模組分頁取得它。",
   "hotwire.store.pack.failed": "%s 無法切換：%s",
   "hotwire.store.local": "本機檔案",
   "hotwire.store.local_back": "瀏覽 Modrinth",

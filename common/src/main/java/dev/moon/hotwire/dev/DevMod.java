@@ -26,7 +26,7 @@ public record DevMod(String id, String name, List<Path> folders) {
 
     public Set<String> findStartClasses() {
         Set<String> starts = new HashSet<>();
-        for (String key : List.of("main", "client")) {
+        for (String key : List.of("main", "client", "init", "client-init")) {
             for (EntrypointContainer<Object> entry : FabricLoader.getInstance().getEntrypointContainers(key,
                     Object.class)) {
                 if (entry.getProvider().getMetadata().getId().equals(this.id)) {

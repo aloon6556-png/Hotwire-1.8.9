@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s è scaricato. Attivalo con il suo interruttore.",
   "hotwire.store.pack.turned_on": "%s è attivo.",
   "hotwire.store.pack.turned_off": "%s è disattivato.",
-  "hotwire.store.pack.shader_needs_iris": "Gli shader richiedono Iris! Prendila prima nella scheda Mod.",
+  "hotwire.store.pack.shader_needs_iris": "Gli shader richiedono Cera! Prendila prima nella scheda Mod.",
   "hotwire.store.pack.failed": "Non è stato possibile cambiare %s: %s",
   "hotwire.store.local": "File locali",
   "hotwire.store.local_back": "Sfoglia Modrinth",

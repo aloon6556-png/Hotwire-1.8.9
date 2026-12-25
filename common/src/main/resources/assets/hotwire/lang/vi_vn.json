@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "Đã tải %s. Bật nó bằng công tắc của nó.",
   "hotwire.store.pack.turned_on": "%s đã bật.",
   "hotwire.store.pack.turned_off": "%s đã tắt.",
-  "hotwire.store.pack.shader_needs_iris": "Shader cần Iris! Hãy lấy nó ở tab Mod trước.",
+  "hotwire.store.pack.shader_needs_iris": "Shader cần Cera! Hãy lấy nó ở tab Mod trước.",
   "hotwire.store.pack.failed": "Không bật tắt được %s: %s",
   "hotwire.store.local": "Tệp trên máy",
   "hotwire.store.local_back": "Duyệt Modrinth",

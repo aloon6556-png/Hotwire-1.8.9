@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s sudah terunduh. Nyalakan dengan sakelarnya.",
   "hotwire.store.pack.turned_on": "%s nyala.",
   "hotwire.store.pack.turned_off": "%s mati.",
-  "hotwire.store.pack.shader_needs_iris": "Shader butuh Iris! Ambil dulu di tab Mod.",
+  "hotwire.store.pack.shader_needs_iris": "Shader butuh Cera! Ambil dulu di tab Mod.",
   "hotwire.store.pack.failed": "%s tidak bisa diganti: %s",
   "hotwire.store.local": "File lokal",
   "hotwire.store.local_back": "Jelajahi Modrinth",

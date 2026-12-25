@@ -1,5 +1,6 @@
 package dev.moon.hotwire.registration;
 
+import dev.moon.hotwire.classfile.GameNames;
 import dev.moon.hotwire.jvm.ClassMemo;
 import dev.moon.hotwire.jvm.JvmAccess;
 import dev.moon.hotwire.jvm.LoadedClassList;
@@ -50,7 +51,8 @@ public final class StaticCopies {
         Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
 
         Predicate<Class<?>> ofNetwork = type -> type.getName().startsWith("net.minecraft.network.")
-                || (type.getName().startsWith("net.minecraft.class_") && ClassKinds.isClass(type, Game.NETWORK));
+                || (GameNames.isIntermediary(type.getName().replace('.', '/'))
+                && ClassKinds.isClass(type, Game.NETWORK));
         CopyHolders holders = new CopyHolders(replaced.keySet());
         Swaps swaps = new Swaps(replaced, StaticCopies::isFollowed, null, null);
         int swapped = walk(types, swaps, NETWORK_STEPS, ofNetwork, seen, holders);

@@ -117,6 +117,11 @@ public final class SwitchRunner {
 
     private final Map<String, String> searched = new ConcurrentHashMap<>();
 
+    private static final String NOTHING_TAKEN = "0 taken out";
+    private static final String FAILED = "failed";
+
+    private final Map<String, Integer> takes = new ConcurrentHashMap<>();
+
     @SuppressWarnings("ThreadPriorityCheck")
     private final ExecutorService looking = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("hotwire-look").daemon().priority(Thread.MIN_PRIORITY).factory());
@@ -287,6 +292,10 @@ public final class SwitchRunner {
         return this.worldsOpened.get();
     }
 
+    public void letGoOfLeftWorlds(Predicate<Object> isOfLeftWorld) {
+        this.fieldReferences.letGoOfLeftWorlds(isOfLeftWorld);
+    }
+
     private void forgetClosedWorld() {
         int opened = this.worldsOpened.get();
         if (opened != this.worldsForgotten && !this.switcher.isBusy()) {
@@ -323,6 +332,7 @@ public final class SwitchRunner {
         if (first.isEmpty() || this.searchesFor.merge(mod, 1, Integer::sum) > MOST_SEARCHES) {
             return;
         }
+        int takesBefore = this.takes.getOrDefault(mod, 0);
         BooleanSupplier stale = () -> this.switcher.isBusy() || this.switcher.isOn(mod);
         this.looking.execute(() -> {
             if (this.switcher.isOn(mod)) {
@@ -337,17 +347,28 @@ public final class SwitchRunner {
                 SeenUses seen = ModPolicy.getSeenUses();
                 int taken = this.fieldReferences.takeStillCalled(mod, first, this.switcher::isOn, stale,
                         seen == null ? Set.of() : seen.findUsersOf(mod));
-                boolean unsearched = !this.hasSearched(mod);
-                this.searched.put(mod, taken + " taken out");
+                if (taken == 0 && stale.getAsBoolean()) {
+                    Tripwire.listenAgain(mod);
+                    return;
+                }
+                // Nothing left of what an earlier search took: whether more is held, only the next call says.
+                boolean answered = taken == 0 && this.takes.getOrDefault(mod, 0) != takesBefore;
+                boolean over = this.isSearchOver(mod);
+                if (taken > 0) {
+                    this.takes.merge(mod, 1, Integer::sum);
+                }
+                if (!answered) {
+                    this.searched.put(mod, taken + " taken out");
+                }
 
-                if (taken > 0 || unsearched) {
+                if (!over) {
                     Tripwire.listenAgain(mod);
                 }
             } catch (RuntimeException | LinkageError e) {
                 if (!this.hasSearched(mod)) {
                     Tripwire.listenAgain(mod);
                 }
-                this.searched.put(mod, "failed");
+                this.searched.put(mod, FAILED);
                 LOGGER.warn("[Hotwire] what still holds {}'s {} could not be taken out", mod, first.getFirst(), e);
             }
         });
@@ -356,6 +377,20 @@ public final class SwitchRunner {
     public boolean hasSearched(String mod) {
         String came = this.searched.get(mod);
         return came != null && !came.startsWith("waiting");
+    }
+
+    public boolean isSearchOver(String mod) {
+        String came = this.searched.get(mod);
+        return NOTHING_TAKEN.equals(came) || FAILED.equals(came)
+                || this.searchesFor.getOrDefault(mod, 0) > MOST_SEARCHES;
+    }
+
+    private void forgetSearches(List<String> mods) {
+        mods.forEach(mod -> {
+            this.searchesFor.remove(mod);
+            this.searched.remove(mod);
+            this.takes.remove(mod);
+        });
     }
 
     public String findSearched(String mod) {
@@ -682,6 +717,10 @@ public final class SwitchRunner {
         if (!plan.isRefused()) {
             this.switcher.showBegun(plan, Lang.get("hotwire.progress.preparing"));
 
+            if (!this.switcher.needsReopen(plan)) {
+                this.closeViewsBefore(plan.order());
+            }
+
             if (!ElementLook.lookForOff(this.fieldReferences, wired, this.switcher::isOn)) {
                 this.lateFor.addAll(wired);
             }
@@ -690,6 +729,7 @@ public final class SwitchRunner {
 
         ModSwitcher.Result result;
         AtomicReference<List<String>> out = new AtomicReference<>();
+        this.forgetSearches(wired);
         Tripwire.beginOff(wired);
         this.units.readModelsAheadUnlessStanding(wired);
         this.units.readShadersBefore(this.switcher.findChangedBy(wired));
@@ -724,6 +764,7 @@ public final class SwitchRunner {
             if (this.switcher.hasMoreAlong(ids, result)) {
                 return this.runTimedOff(ids);
             }
+            Games.getNow().runOnGame(() -> this.units.closeViews(List.of()));
         }
         if (result instanceof ModSwitcher.Result.Done done) {
             List<String> stayed = wired.stream().filter(id -> !done.plan().order().contains(id)).toList();
@@ -743,6 +784,16 @@ public final class SwitchRunner {
                 this.tripwire.armLater(done.plan().order(), id -> !this.switcher.isOn(id),
                         this.units::takeOutTasksAgain);
             }
+        }
+    }
+
+    private static final int FRAMES_TO_CLOSE = 3;
+
+    // Before the look for what others hold of the mods: what a screen lets go of as it closes is not looked for again.
+    private void closeViewsBefore(List<String> order) {
+        Games.getNow().runOnGameAndWait(() -> this.units.closeViewsBefore(order));
+        for (int frame = 0; frame < FRAMES_TO_CLOSE; frame++) {
+            Games.getNow().runOnGameAndWait(() -> { });
         }
     }
 

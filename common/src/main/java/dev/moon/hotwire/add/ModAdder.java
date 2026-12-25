@@ -21,6 +21,7 @@ import dev.moon.hotwire.rebuild.LaunchedExtras;
 import dev.moon.hotwire.redefine.ArrivingClasses;
 import dev.moon.hotwire.redefine.ClassRebuilder;
 import dev.moon.hotwire.redefine.InitHookRuns;
+import dev.moon.hotwire.redefine.InjectedInterfaces;
 import dev.moon.hotwire.redefine.RebuildException;
 import dev.moon.hotwire.redefine.TripwireSites;
 import dev.moon.hotwire.registration.GameRegistrations;
@@ -180,6 +181,8 @@ public final class ModAdder {
         Optional<String> updateCarried(List<Path> libraries);
 
         List<Path> findNeeded(List<Path> users, Map<String, List<Path>> carried);
+
+        boolean isNeededOverGames(Path library, List<Path> users);
     }
 
     private record Read(String stamp, JarView jar) {
@@ -203,7 +206,7 @@ public final class ModAdder {
             "\"mixinextras\"\\s*:\\s*\\{[^}]*\"minVersion\"\\s*:\\s*\"([^\"]+)\"");
 
     private static final Set<String> STARTS = Set.of("main", "client", "server", "preLaunch", "yumi:init",
-            "yumi:client_init");
+            "yumi:client_init", "init", "client-init", "server-init");
     private static final Duration ENTRYPOINT_WAIT = Duration.ofSeconds(90);
     private static final String EARLY_RISERS = "mm:early_risers";
     private static final int FRAMES_BEFORE_SERVER = 2;
@@ -650,8 +653,12 @@ public final class ModAdder {
     }
 
     public void openWidenerOfUpdate(ModJar part) {
-        part.accessWidener().ifPresent(widener -> this.addWideners.openOfUpdate(widener, part,
-                this.engine::isLoaded));
+        part.accessWidener().ifPresent(widener -> {
+            this.addWideners.openOfUpdate(widener, part, this.engine::isLoaded);
+            if (InjectedInterfaces.register(part.manifest().id(), widener.getClauses())) {
+                this.engine.forgetClassReads();
+            }
+        });
     }
 
     public void openAccessOfUpdate(List<String> lines, ModJar part) {
@@ -804,7 +811,7 @@ public final class ModAdder {
     }
 
     private static boolean namesType(ModContainer mod, ModManifest manifest, String internal) {
-        for (String key : List.of("main", "client")) {
+        for (String key : List.of("main", "client", "init", "client-init")) {
             for (ModManifest.Entrypoint start : manifest.entrypoints().getOrDefault(key, List.of())) {
                 String owner = start.value().split("::", 2)[0].replace('.', '/');
                 Path file = mod.findPath(owner + ".class").orElse(null);
@@ -1083,6 +1090,14 @@ public final class ModAdder {
             }
         }
 
+        CarriedLibraries carried = this.carriedLibraries;
+        for (Part part : parts.values()) {
+            if (carried != null && part != asked && isPlainLibrary(part)
+                    && carried.isNeededOverGames(part.path(), brought)) {
+                return new AddDecision.Later(Lang.get("hotwire.add.later.library", name));
+            }
+        }
+
         Part hosted = this.findStartedByAnother(parts);
         if (hosted != null) {
             return new AddDecision.Later(Lang.get("hotwire.add.later.hosted", hosted.jar().manifest().name()));
@@ -1104,6 +1119,10 @@ public final class ModAdder {
             }
         }
         return new AddDecision.Ready(libraries);
+    }
+
+    private static boolean isPlainLibrary(Part part) {
+        return part.jar().manifest().entrypoints().isEmpty() && part.jar().manifest().mixinConfigs().isEmpty();
     }
 
     private boolean hasWorldObjectHooks(Collection<Part> parts) {

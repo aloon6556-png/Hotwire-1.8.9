@@ -50,13 +50,21 @@ public final class ContentScan {
     private static final Set<String> ENTRY_CLASSES = Set.of("net/minecraft/client/main/Main",
             "net/minecraft/server/Main");
 
-    private static final Map<String, String> BASES = Map.of(
-            "net/minecraft/world/level/block/Block", "blocks", "net/minecraft/class_2248", "blocks",
-            "net/minecraft/world/item/Item", "items", "net/minecraft/class_1792", "items",
-            "net/minecraft/world/level/material/Fluid", "fluids", "net/minecraft/class_3611", "fluids",
-            "net/minecraft/world/entity/Entity", "entities", "net/minecraft/class_1297", "entities",
-            "net/minecraft/world/level/block/entity/BlockEntity", "block entities",
-            "net/minecraft/class_2586", "block entities");
+    private static final Map<String, String> BASES = Map.ofEntries(
+            Map.entry("net/minecraft/world/level/block/Block", "blocks"),
+            Map.entry("net/minecraft/class_2248", "blocks"),
+            Map.entry("net/minecraft/unmapped/C_81592558", "blocks"),
+            Map.entry("net/minecraft/world/item/Item", "items"),
+            Map.entry("net/minecraft/class_1792", "items"),
+            Map.entry("net/minecraft/unmapped/C_98888256", "items"),
+            Map.entry("net/minecraft/world/level/material/Fluid", "fluids"),
+            Map.entry("net/minecraft/class_3611", "fluids"),
+            Map.entry("net/minecraft/world/entity/Entity", "entities"),
+            Map.entry("net/minecraft/class_1297", "entities"),
+            Map.entry("net/minecraft/unmapped/C_42232651", "entities"),
+            Map.entry("net/minecraft/world/level/block/entity/BlockEntity", "block entities"),
+            Map.entry("net/minecraft/class_2586", "block entities"),
+            Map.entry("net/minecraft/unmapped/C_40735137", "block entities"));
 
     private static final Set<String> MADE_BY_CONSTRUCTING = Set.of("blocks", "items", "fluids");
 
@@ -70,9 +78,12 @@ public final class ContentScan {
     private static final String MUTABLE = "Lorg/spongepowered/asm/mixin/Mutable;";
     private static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
 
-    private static final Set<String> BOOTSTRAPS = Set.of("bootStrap", "method_47476", "method_12851");
+    private static final Set<String> BOOTSTRAPS = Set.of("bootStrap", "method_47476", "method_12851",
+            "m_84022598", "m_90897802", "m_90814604", "m_84913777");
     private static final Set<String> BOOTSTRAP_HOSTS = Set.of("net/minecraft/core/registries/BuiltInRegistries",
-            "net/minecraft/server/Bootstrap", "net/minecraft/class_7923", "net/minecraft/class_2966");
+            "net/minecraft/server/Bootstrap", "net/minecraft/class_7923", "net/minecraft/class_2966",
+            "net/minecraft/unmapped/C_32220415", "net/minecraft/unmapped/C_81592558",
+            "net/minecraft/unmapped/C_98888256", "net/minecraft/unmapped/C_72103717");
     private static final String CALLBACK_ALONE = "(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V";
     private static final String LANGUAGE_ADAPTER = "net/fabricmc/loader/api/LanguageAdapter";
     private static final String REGISTRY = "net/minecraft/core/Registry";
@@ -89,7 +100,8 @@ public final class ContentScan {
             "Lnet/minecraft/class_5198;");
 
     private static final List<String> NEVER_REGISTER = List.of("java/", "javax/", "kotlin/", "com/google/",
-            "com/mojang/", "net/fabricmc/fabric/api/event/Event", "net/fabricmc/fabric/api/networking/");
+            "com/mojang/", "net/fabricmc/fabric/api/event/Event", "net/fabricmc/fabric/api/networking/",
+            "net/ornithemc/osl/core/api/events/Event", "net/ornithemc/osl/networking/");
 
     public static List<String> findMisnamed(Collection<String> real) {
         Set<String> written = new HashSet<>(BASES.keySet());
@@ -277,7 +289,7 @@ public final class ContentScan {
         boolean obfuscated = false;
         for (ClassNode node : nodes.values()) {
             registered.addAll(findRegistered(node));
-            obfuscated |= node.superName != null && node.superName.startsWith("net/minecraft/class_");
+            obfuscated |= node.superName != null && GameNames.isIntermediary(node.superName);
             if ((node.access & Opcodes.ACC_INTERFACE) != 0) {
                 continue;
             }
@@ -494,15 +506,18 @@ public final class ContentScan {
     public static boolean listensForClientStart(Classes classes, Predicate<String> patched) {
         byte[] owner = "net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientLifecycleEvents"
                 .getBytes(StandardCharsets.UTF_8);
+        byte[] ornithe = "net/ornithemc/osl/lifecycle/api/client/MinecraftClientEvents"
+                .getBytes(StandardCharsets.UTF_8);
         for (byte[] bytes : classes.bytes().values()) {
-            if (!contains(bytes, owner)) {
+            if (!contains(bytes, owner) && !contains(bytes, ornithe)) {
                 continue;
             }
             ClassNode node = ClassNodes.read(bytes, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
             for (MethodNode method : node.methods) {
                 for (AbstractInsnNode insn : method.instructions) {
                     if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETSTATIC
-                            && field.name.equals("CLIENT_STARTED") && field.owner.endsWith("/ClientLifecycleEvents")
+                            && ((field.name.equals("CLIENT_STARTED") && field.owner.endsWith("/ClientLifecycleEvents"))
+                            || (field.name.equals("READY") && field.owner.endsWith("/MinecraftClientEvents")))
                             && !isClosedListener(node, field, classes, patched)) {
                         return true;
                     }
@@ -526,7 +541,8 @@ public final class ContentScan {
             return false;
         }
         if (!(findNextReal(lambda) instanceof MethodInsnNode register) || !register.name.equals("register")
-                || !register.owner.equals("net/fabricmc/fabric/api/event/Event")) {
+                || !(register.owner.equals("net/fabricmc/fabric/api/event/Event")
+                || register.owner.equals("net/ornithemc/osl/core/api/events/Event"))) {
             return false;
         }
         MethodNode ran = null;
@@ -575,7 +591,8 @@ public final class ContentScan {
         return all;
     }
 
-    private static final List<byte[]> WINDOW_SETUP = Stream.of("glfwWindowHint", "glfwCreateWindow", "setWindowHints")
+    private static final List<byte[]> WINDOW_SETUP = Stream.of("glfwWindowHint", "glfwCreateWindow", "setWindowHints",
+            "m_19170469")
             .map(name -> name.getBytes(StandardCharsets.ISO_8859_1)).toList();
 
     public static boolean hasWindowSetupHook(Classes classes) {

@@ -40,7 +40,8 @@ import org.slf4j.LoggerFactory;
 public final class EntrypointLists {
     private static final Logger LOGGER = LoggerFactory.getLogger(EntrypointLists.class);
 
-    private static final Set<String> RUN_BY_ADD = Set.of("main", "client", "server", "preLaunch");
+    private static final Set<String> RUN_BY_ADD = Set.of("main", "client", "server", "preLaunch",
+            "init", "client-init", "server-init");
 
     private EntrypointLists() {
     }

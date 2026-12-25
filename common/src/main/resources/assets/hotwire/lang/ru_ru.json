@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "%s скачан. Включи его переключателем.",
   "hotwire.store.pack.turned_on": "%s включён.",
   "hotwire.store.pack.turned_off": "%s выключен.",
-  "hotwire.store.pack.shader_needs_iris": "Для шейдеров нужен Iris! Сначала возьми его во вкладке «Моды».",
+  "hotwire.store.pack.shader_needs_iris": "Для шейдеров нужен Cera! Сначала возьми его во вкладке «Моды».",
   "hotwire.store.pack.failed": "Не удалось переключить %s: %s",
   "hotwire.store.local": "Локальные файлы",
   "hotwire.store.local_back": "Обзор Modrinth",

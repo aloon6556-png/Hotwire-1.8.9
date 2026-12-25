@@ -218,7 +218,9 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
         if (looks != null) {
             this.profiles.getLooks().setSide(looks);
         }
-        this.folderJars = new FolderJars(folders.mods(), installed, queue, progress, this::findHost);
+        // A settings page that was opened from Hotwire's screen can end in the game, and the screen is then kept unseen.
+        this.folderJars = new FolderJars(folders.mods(), installed, queue, progress,
+                () -> Games.getNow().isHotwireShown() ? this.findHost() : null);
         this.watchedJars = new WatchedJars(this, this.jars, folders.mods(),
                 FabricLoader.getInstance().getGameDir().resolve("hotwire").resolve("watched"));
 
@@ -895,9 +897,11 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
         return this.players;
     }
 
+    // Shows the page of players. Their mod lists go over the network, which the build for 1.8.9 leaves out: nobody would
+    // ever be on it.
     @Override
     public boolean isHostingShared() {
-        return Games.getNow().isWorldShared();
+        return false;
     }
 
     @Override
@@ -1027,11 +1031,15 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
         return this.units.findJoinedAddress();
     }
 
-    @SuppressWarnings("FutureReturnValueIgnored")
     public boolean switchBeforeJoining(String address, Runnable join) {
+        return this.switchBeforeJoining(address, join, () -> { });
+    }
+
+    @SuppressWarnings("FutureReturnValueIgnored")
+    public boolean switchBeforeJoining(String address, Runnable join, Runnable stay) {
         if (!this.goingBack.isDone()) {
             this.goingBack.whenComplete((any, error) -> Games.getNow().runOnGame(() -> {
-                if (!this.switchBeforeJoining(address, join)) {
+                if (!this.switchBeforeJoining(address, join, stay)) {
                     join.run();
                 }
             }));
@@ -1066,6 +1074,7 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
                     this.stoppedJoins.put(address, List.of(left.turnOff(), left.turnOn()));
                     Notices.show(Notice.ofAsk(Lang.get("hotwire.profiles.join_held", name), why + " "
                             + Lang.get("hotwire.profiles.join_held_again")));
+                    stay.run();
                 }));
         return true;
     }
@@ -1078,7 +1087,8 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
         ModCatalog catalog = this.getCatalog();
         List<String> ids = new ArrayList<>();
         for (ModStatus mod : this.getMods()) {
-            if (!catalog.isHidden(mod.id()) && !catalog.isLibrary(mod.id())) {
+            // A profile's plan would never be done with a mod that cannot be turned off.
+            if (!catalog.isHidden(mod.id()) && !catalog.isLibrary(mod.id()) && !catalog.isProtected(mod.id())) {
                 ids.add(mod.id());
             }
         }

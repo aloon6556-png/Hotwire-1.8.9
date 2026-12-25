@@ -149,6 +149,27 @@ public final class HandlerGuards {
             + "|lightmap|lighttexture|chunkmap|serverchunk|chunkgenerator|chunkstorage|regionfile");
     private static final List<String> NOT_CHUNK_HOSTS = List.of("net/minecraft/client/model/", "net/minecraft/server/",
             "net/minecraft/world/entity/", "net/minecraft/network/");
+
+    // 1.8.9's names say nothing of what a class is for: Block, what renders and lights blocks, block models, chunks
+    // and what draws them, and the biomes' colours.
+    private static final Set<String> CHUNK_CLASSES = Set.of("net/minecraft/unmapped/C_81592558", "net/minecraft/unmapped/C_77523700",
+            "net/minecraft/unmapped/C_03946929", "net/minecraft/unmapped/C_57103744",
+            "net/minecraft/unmapped/C_72211503", "net/minecraft/unmapped/C_41102159",
+            "net/minecraft/unmapped/C_85259637", "net/minecraft/unmapped/C_25236929",
+            "net/minecraft/unmapped/C_48507627", "net/minecraft/unmapped/C_41814532",
+            "net/minecraft/unmapped/C_05804276", "net/minecraft/unmapped/C_25036739",
+            "net/minecraft/unmapped/C_10443251", "net/minecraft/unmapped/C_17262725",
+            "net/minecraft/unmapped/C_17334338", "net/minecraft/unmapped/C_94152763",
+            "net/minecraft/unmapped/C_78125257", "net/minecraft/unmapped/C_23149190",
+            "net/minecraft/unmapped/C_22987202", "net/minecraft/unmapped/C_47647598",
+            "net/minecraft/unmapped/C_68333747", "net/minecraft/unmapped/C_72988866",
+            "net/minecraft/unmapped/C_84578911", "net/minecraft/unmapped/C_81669619",
+            "net/minecraft/unmapped/C_61390454", "net/minecraft/unmapped/C_52122001",
+            "net/minecraft/unmapped/C_52455702", "net/minecraft/unmapped/C_68226429",
+            "net/minecraft/unmapped/C_97899968", "net/minecraft/unmapped/C_04107818",
+            "net/minecraft/unmapped/C_58142509", "net/minecraft/unmapped/C_82336779",
+            "net/minecraft/unmapped/C_19632932", "net/minecraft/unmapped/C_14917579",
+            "net/minecraft/unmapped/C_56057114", "net/minecraft/unmapped/C_30731159");
     private static final Object LOCK = new Object();
 
     private static final AtomicLong LINKS = new AtomicLong();
@@ -405,7 +426,11 @@ public final class HandlerGuards {
     }
 
     static boolean isOfChunks(String mixin, String host) {
-        String in = host.replace('.', '/').toLowerCase(Locale.ROOT);
+        String named = host.replace('.', '/');
+        if (CHUNK_CLASSES.contains(named)) {
+            return true;
+        }
+        String in = named.toLowerCase(Locale.ROOT);
         if (NOT_CHUNK_HOSTS.stream().anyMatch(in::startsWith)) {
             return false;
         }

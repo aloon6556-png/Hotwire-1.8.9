@@ -51,6 +51,29 @@ final class CarriedNeeds {
         return needed;
     }
 
+    // A library can be one the game's own class path has too, older. A start puts the mods' jars ahead of that path;
+    // one that comes while the game runs goes behind it, so whoever brings it gets the game's copy.
+    static boolean isNeededOverGames(Path library, List<Path> users, Function<Path, Map<String, byte[]>> entriesOf,
+            Function<String, byte @Nullable []> ofGame) throws IOException {
+        Map<String, byte[]> entries = entriesOf.apply(library);
+        Set<String> classes = readClassNames(entries);
+        JarLinks.GameClassReader games = new JarLinks.GameClassReader(ofGame);
+        for (Path user : users) {
+            Map<String, Set<String>> named = JarLinks.readOwnNamed(user, classes);
+            if (named.keySet().stream().noneMatch(owner -> ofGame.apply(owner) != null)) {
+                continue;
+            }
+            BiPredicate<String, @Nullable String> guarded = JarGuards.lazily(user);
+            String missing = JarLinks.findMissing(named, classes, games, guarded);
+            if (missing != null && JarLinks.findMissing(named, classes, read(entries), guarded) == null) {
+                LOGGER.info("[Hotwire] {} needs the {} it carries, the game's own copy lacks {}", user.getFileName(),
+                        library.getFileName(), missing);
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static @Nullable Path findNeededCopy(String id, List<Path> copies,
             Map<Path, Map<String, Set<String>>> namedBy, Map<Path, Map<String, byte[]>> entriesOf,
             Map<Path, Set<String>> classesOf, Function<String, Map<String, byte[]>> runningOf) {

@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "ดาวน์โหลด %s แล้ว เปิดมันด้วยสวิตช์ของมัน",
   "hotwire.store.pack.turned_on": "%s เปิดแล้ว",
   "hotwire.store.pack.turned_off": "%s ปิดแล้ว",
-  "hotwire.store.pack.shader_needs_iris": "เชดเดอร์ต้องใช้ Iris! ไปเอามันในแท็บม็อดก่อน",
+  "hotwire.store.pack.shader_needs_iris": "เชดเดอร์ต้องใช้ Cera! ไปเอามันในแท็บม็อดก่อน",
   "hotwire.store.pack.failed": "เปิดปิด %s ไม่ได้: %s",
   "hotwire.store.local": "ไฟล์ในเครื่อง",
   "hotwire.store.local_back": "เรียกดู Modrinth",

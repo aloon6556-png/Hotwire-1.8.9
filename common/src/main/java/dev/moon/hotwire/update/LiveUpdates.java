@@ -12,6 +12,7 @@ import dev.moon.hotwire.jar.ZipBytes;
 import dev.moon.hotwire.mixin_copy.ConfigTrim;
 import dev.moon.hotwire.redefine.ConstructedFields;
 import dev.moon.hotwire.redefine.InitHookRuns;
+import dev.moon.hotwire.redefine.InjectedInterfaces;
 import dev.moon.hotwire.redefine.Linker;
 import dev.moon.hotwire.redefine.RebuildException;
 import dev.moon.hotwire.registration.Owners;
@@ -238,7 +239,8 @@ public final class LiveUpdates implements ModUpdater.Live {
             List<Set<String>> targetsOf = new ArrayList<>();
             for (Ready one : ready) {
                 one.opening().forEach(Runnable::run);
-                Set<String> own = new TreeSet<>();
+                Set<String> own = new TreeSet<>(InjectedInterfaces.findClassesFor(one.ids(), this.engine.on(),
+                        this.engine.getClasses()::findLoaded));
                 if (one.planned().whole().adoptsConfigs()) {
                     SwitchApplier.Adoption adoption = this.adopt(one.planned().read(), one.entries(), one.plan(),
                             one.changed());
@@ -445,6 +447,7 @@ public final class LiveUpdates implements ModUpdater.Live {
     private static String runStart(String id, Set<String> added) {
         List<Runnable> starts = new ArrayList<>();
         collectAdded(id, "preLaunch", PreLaunchEntrypoint.class, PreLaunchEntrypoint::onPreLaunch, added, starts);
+        Games.getNow().collectOtherStarts(id, added, starts);
         collectAdded(id, "main", ModInitializer.class, ModInitializer::onInitialize, added, starts);
         if (ModPolicy.getSide() == ModManifest.Environment.CLIENT) {
             collectAdded(id, "client", ClientModInitializer.class, ClientModInitializer::onInitializeClient, added,
@@ -483,7 +486,7 @@ public final class LiveUpdates implements ModUpdater.Live {
         }
     }
 
-    private static <T> void collectAdded(String id, String key, Class<T> type, Consumer<T> start, Set<String> added,
+    public static <T> void collectAdded(String id, String key, Class<T> type, Consumer<T> start, Set<String> added,
             List<Runnable> into) {
         for (EntrypointContainer<T> entry : FabricLoader.getInstance().getEntrypointContainers(key, type)) {
             if (entry.getProvider().getMetadata().getId().equals(id)

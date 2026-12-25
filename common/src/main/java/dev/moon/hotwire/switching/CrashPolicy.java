@@ -21,8 +21,11 @@ public final class CrashPolicy {
 
     private enum State { TURNING_OFF, OFF_REFUSED }
 
-    private record LastThrow(String type, StackTraceElement top, String mod) {
+    private record LastThrow(String type, List<StackTraceElement> top, String mod) {
     }
+
+    // More than the first frame, as a library's own throw starts the same way whichever mod called it.
+    private static final int SAME_FRAMES = 12;
 
     private final Function<Throwable, @Nullable String> ownerOf;
     private final Predicate<String> guarded;
@@ -80,19 +83,20 @@ public final class CrashPolicy {
     private @Nullable String findOwner(Throwable thrown) {
         Throwable inner = Causes.findInnermost(thrown);
         StackTraceElement[] frames = inner.getStackTrace();
+        List<StackTraceElement> top = List.of(frames).subList(0, Math.min(frames.length, SAME_FRAMES));
         LastThrow last = this.lastThrow;
         if (last != null && last.type().equals(inner.getClass().getName())
-                && (frames.length == 0 || last.top().equals(frames[0]))) {
+                && (frames.length == 0 || last.top().equals(top))) {
             if (frames.length == 0 && !this.toldFrameless) {
                 this.toldFrameless = true;
                 LOGGER.info("[Hotwire] a {} with no frames, as the JIT throws a repeated one, taken as {}'s at {}",
-                        last.type(), last.mod(), last.top());
+                        last.type(), last.mod(), last.top().getFirst());
             }
             return last.mod();
         }
         String mod = this.ownerOf.apply(thrown);
         if (mod != null && frames.length > 0) {
-            this.lastThrow = new LastThrow(inner.getClass().getName(), frames[0], mod);
+            this.lastThrow = new LastThrow(inner.getClass().getName(), top, mod);
         }
         return mod;
     }

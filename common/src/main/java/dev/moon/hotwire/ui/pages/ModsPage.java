@@ -1101,7 +1101,12 @@ public final class ModsPage implements ProfileMenu.Screen {
 
     @Override
     public List<String> getRelevantIds() {
-        return this.model.filterRelevant(this.game.getMods().stream().map(ModStatus::id).toList());
+        return this.filterForProfiles(this.model.filterRelevant(this.game.getMods().stream().map(ModStatus::id)
+                .toList()));
+    }
+
+    private List<String> filterForProfiles(List<String> relevant) {
+        return relevant.stream().filter(id -> !this.catalog.isProtected(id)).toList();
     }
 
     @Override
@@ -1168,7 +1173,7 @@ public final class ModsPage implements ProfileMenu.Screen {
         String filter = this.search.getText();
         this.empty.set(filter.isEmpty() ? Lang.get("hotwire.list.nothing") : Lang.get("hotwire.list.no_match", filter))
                 .show(now.isEmpty());
-        this.profiles.refresh(relevant, this.catalog::isOn);
+        this.profiles.refresh(this.filterForProfiles(relevant), this.catalog::isOn);
         int picked = this.model.getPicked().size();
         int forYou = this.model.getPickedForYou().size();
         this.pickedNote.set(forYou == 0 ? Lang.get("hotwire.screen.picked", picked)

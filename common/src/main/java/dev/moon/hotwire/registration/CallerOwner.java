@@ -12,7 +12,7 @@ public final class CallerOwner {
     }
 
     private static final Set<String> ENTRYPOINTS = Set.of("onInitialize", "onInitializeClient",
-            "onInitializeServer", "onPreLaunch");
+            "onInitializeServer", "onPreLaunch", "initClient", "initServer");
 
     private final Function<Class<?>, @Nullable String> modOf;
     private final Set<String> skipped;

@@ -1,6 +1,7 @@
 package dev.moon.hotwire.report;
 
 import com.sun.management.OperatingSystemMXBean;
+import dev.moon.hotwire.classfile.GameNames;
 import dev.moon.hotwire.config.AtomicFiles;
 import dev.moon.hotwire.redefine.HandlerGuards;
 import dev.moon.hotwire.redefine.LoadedClassBytes;
@@ -48,7 +49,7 @@ public final class FreezeDump {
 
     private static final List<String> FILE_READS = List.of("java.io.RandomAccessFile", "java.io.FileInputStream",
             "sun.nio.ch.FileDispatcherImpl", "sun.nio.ch.FileChannelImpl", "sun.nio.fs.", "java.util.zip.");
-    private static final String RENDER_THREAD = "Render thread";
+    private static final String RENDER_THREAD = GameNames.DRAW_THREAD;
 
     private static final String FUTURE = "java.util.concurrent.CompletableFuture";
 
@@ -358,6 +359,7 @@ public final class FreezeDump {
 
     static boolean isResting(StackTraceElement[] render) {
         return Arrays.stream(render).anyMatch(frame -> frame.getMethodName().equals("limitDisplayFPS")
+                || (frame.getMethodName().equals("sync") && frame.getClassName().startsWith("org.lwjgl.opengl."))
                 || frame.getClassName().endsWith(".CrashPopup"));
     }
 

@@ -2,7 +2,9 @@ package dev.moon.hotwire.redefine;
 
 import dev.moon.hotwire.classfile.ClassHeader;
 import dev.moon.hotwire.classfile.ClassNodes;
+import dev.moon.hotwire.classfile.GameNames;
 import dev.moon.hotwire.classfile.MixinUid;
+import dev.moon.hotwire.jar.WidenerUses;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -19,6 +21,7 @@ import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -345,6 +348,76 @@ final class BatchShapes {
             }
         }
         return gained;
+    }
+
+    // The code of an interface's own methods may use what is shut to all but the classes beside it. Moved to the class
+    // that gains the interface it is no longer one of those.
+    static WidenerUses.Openings findShutUses(Set<String> ducks, Function<String, byte @Nullable []> classBytes) {
+        Set<String> classes = new HashSet<>();
+        Set<String> members = new HashSet<>();
+        for (String duck : ducks) {
+            byte[] bytes = classBytes.apply(duck);
+            if (bytes == null) {
+                continue;
+            }
+            for (MethodNode method : ClassNodes.read(bytes, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES).methods) {
+                for (AbstractInsnNode insn : method.instructions) {
+                    switch (insn) {
+                        case MethodInsnNode call when !call.owner.equals(duck) ->
+                            addShut(call.owner, call.name, call.desc, true, classBytes, classes, members);
+                        case FieldInsnNode field when !field.owner.equals(duck) ->
+                            addShut(field.owner, field.name, field.desc, false, classBytes, classes, members);
+                        case TypeInsnNode type -> addShutClass(type.desc, classBytes, classes);
+                        case LdcInsnNode ldc when ldc.cst instanceof Type type && type.getSort() == Type.OBJECT ->
+                            addShutClass(type.getInternalName(), classBytes, classes);
+                        case InvokeDynamicInsnNode site -> {
+                            for (Object argument : site.bsmArgs) {
+                                if (argument instanceof Handle handle && !handle.getOwner().equals(duck)) {
+                                    addShut(handle.getOwner(), handle.getName(), handle.getDesc(),
+                                            handle.getTag() > Opcodes.H_PUTSTATIC, classBytes, classes, members);
+                                }
+                            }
+                        }
+                        default -> {
+                        }
+                    }
+                }
+            }
+        }
+        return new WidenerUses.Openings(classes, members);
+    }
+
+    private static void addShut(String owner, String name, String desc, boolean method,
+            Function<String, byte @Nullable []> classBytes, Set<String> classes, Set<String> members) {
+        addShutClass(owner, classBytes, classes);
+        String at = owner;
+        while (at != null && isOfMod(at)) {
+            byte[] bytes = classBytes.apply(at);
+            if (bytes == null) {
+                return;
+            }
+            ClassHeader header = ClassHeader.of(bytes);
+            ClassHeader.Member member = method ? header.findMethod(name, desc) : header.findField(name, desc);
+            if (member != null) {
+                if ((member.access() & Opcodes.ACC_PUBLIC) == 0) {
+                    members.add(owner + "." + name + desc);
+                }
+                return;
+            }
+            at = header.superName();
+        }
+    }
+
+    private static void addShutClass(String name, Function<String, byte @Nullable []> classBytes,
+            Set<String> classes) {
+        byte[] bytes = isOfMod(name) ? classBytes.apply(name) : null;
+        if (bytes != null && (ClassHeader.of(bytes).access() & Opcodes.ACC_PUBLIC) == 0) {
+            classes.add(name);
+        }
+    }
+
+    private static boolean isOfMod(String name) {
+        return !name.startsWith("[") && !name.startsWith("java/") && !GameNames.isGameInternal(name);
     }
 
     static Set<String> findShutTypes(Set<String> ducks, Function<String, byte @Nullable []> classBytes) {

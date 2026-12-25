@@ -28,6 +28,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -238,10 +239,14 @@ public final class CrashGuard {
     }
 
     private static String describeThrow(Throwable thrown) {
+        return describeThrow(thrown, 3);
+    }
+
+    private static String describeThrow(Throwable thrown, int most) {
         Throwable innermost = Causes.findInnermost(thrown);
         StringBuilder told = new StringBuilder(innermost.getClass().getName());
         StackTraceElement[] frames = innermost.getStackTrace();
-        for (int at = 0; at < Math.min(3, frames.length); at++) {
+        for (int at = 0; at < Math.min(most, frames.length); at++) {
             told.append(" < ").append(frames[at].getClassName()).append('.').append(frames[at].getMethodName());
         }
         return told.toString();
@@ -477,7 +482,7 @@ public final class CrashGuard {
         }
     }
 
-    private static @Nullable String findModBehind(Throwable thrown) {
+    private static @Nullable String findModIn(Throwable thrown, List<CallerOwner.Frame> frames) {
         String broke = DataPackFaults.findModOf(CrashGuard::canLeave);
         if (broke != null) {
             return broke;
@@ -494,7 +499,6 @@ public final class CrashGuard {
         if (merged != null) {
             return merged;
         }
-        List<CallerOwner.Frame> frames = new ArrayList<>();
         ClassLoader game = CrashGuard.class.getClassLoader();
         for (Throwable at : Causes.list(thrown)) {
             if (frames.size() >= FRAMES) {
@@ -513,8 +517,22 @@ public final class CrashGuard {
             }
         }
         CallerOwner.Owner owner = Owners.findOwnerOf(frames);
-        if (owner != null) {
-            return owner.mod();
+        return owner == null ? null : owner.mod();
+    }
+
+    private static @Nullable String findModBehind(Throwable thrown) {
+        List<CallerOwner.Frame> frames = new ArrayList<>();
+        String named = findModIn(thrown, frames);
+        if (named != null) {
+            return named;
+        }
+        String hooked = findJustHooked(frames);
+        if (hooked != null) {
+            if (shouldSayBlame(lastSwitchedAt + " " + hooked)) {
+                tellBlame(() -> LOGGER.warn("[Hotwire] the game's own code threw within 30 s of {}'s switch, in a"
+                        + " method with a hook of it: taken as its", hooked, thrown));
+            }
+            return hooked;
         }
         List<String> types = Arrays.stream(Causes.findInnermost(thrown).getStackTrace())
                 .map(at -> GameReports.findNamedClass(at.getClassName())).distinct().toList();
@@ -539,6 +557,38 @@ public final class CrashGuard {
                         thrown));
             }
             return chooseOf(recent, types);
+        }
+        return null;
+    }
+
+    // The code of a hook that came in while the game ran is in no stack trace, but the method in the trace calls it.
+    private static @Nullable String findJustHooked(List<CallerOwner.Frame> frames) {
+        Guard made = guard;
+        SwitchRunner switching = made == null ? null : made.runner().get();
+        if (switching == null) {
+            return null;
+        }
+        long now = System.nanoTime();
+        Set<String> recent = new HashSet<>();
+        if (now - lastSwitchedAt < AFTER_SWITCH_NANOS) {
+            recent.addAll(lastSwitched);
+        }
+        for (CallerOwner.Frame frame : frames) {
+            GameReports.LastRebuild last = GameReports.findLastRebuild(frame.type().getName());
+            if (last != null && now - last.at() < AFTER_SWITCH_NANOS) {
+                recent.addAll(last.ids());
+            }
+        }
+        recent.removeIf(mod -> !switching.isOn(mod));
+        if (recent.isEmpty()) {
+            return null;
+        }
+        for (CallerOwner.Frame frame : frames) {
+            for (String mod : MergedMembers.findHooking(frame.type(), frame.method())) {
+                if (recent.contains(mod)) {
+                    return mod;
+                }
+            }
         }
         return null;
     }
@@ -681,12 +731,58 @@ public final class CrashGuard {
     }
 
     public static boolean handle(Throwable thrown, CrashPolicy.Site site) {
+        return handle(thrown, site, false);
+    }
+
+    /**
+     * Where the game itself logs the throw and plays on. It throws on its own there now and then, so one that no mod
+     * can be shown to have a part in is left to the game: a guess would turn off whichever mod was switched last.
+     */
+    public static boolean handleLogged(Throwable thrown, CrashPolicy.Site site) {
+        return handle(thrown, site, true);
+    }
+
+    // What was left to the game, and the last switch at that time.
+    private static final Map<String, Long> LEFT_TO_GAME = new ConcurrentHashMap<>();
+    private static final int MOST_LEFT_TO_GAME = 50;
+
+    private static boolean isLeftToGame(Throwable thrown, CrashPolicy.Site site) {
+        if (Causes.findInnermost(thrown) instanceof LinkageError) {
+            return false;
+        }
+        String described = describeThrow(thrown, LEFT_FRAMES);
+        long switchedAt = lastSwitchedAt;
+        Long before = LEFT_TO_GAME.get(described);
+        if (before != null && before == switchedAt) {
+            return true;
+        }
+        List<CallerOwner.Frame> frames = new ArrayList<>();
+        if (findModIn(thrown, frames) != null || findJustHooked(frames) != null) {
+            return false;
+        }
+        if (before == null) {
+            LOGGER.debug("[Hotwire] the game threw at {} by itself, as far as can be told, and goes on: {}", site,
+                    described);
+            if (LEFT_TO_GAME.size() >= MOST_LEFT_TO_GAME) {
+                LEFT_TO_GAME.clear();
+            }
+        }
+        LEFT_TO_GAME.put(described, switchedAt);
+        return true;
+    }
+
+    private static final int LEFT_FRAMES = 12;
+
+    private static boolean handle(Throwable thrown, CrashPolicy.Site site, boolean logged) {
         Guard current = guard;
         if (current == null) {
             return false;
         }
         GuardPoints.note();
         try {
+            if (logged && isLeftToGame(thrown, site)) {
+                return false;
+            }
             boolean goesOn = current.policy().handle(thrown, site);
             if (!goesOn) {
                 noteOffer(current, thrown);

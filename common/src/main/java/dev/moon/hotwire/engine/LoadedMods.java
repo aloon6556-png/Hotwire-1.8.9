@@ -26,7 +26,7 @@ public final class LoadedMods {
     }
 
     public static ModrinthClient makeStoreClient() {
-        return new ModrinthClient(findVersion(GameNames.HOTWIRE, "unknown"), "fabric",
+        return new ModrinthClient(findVersion(GameNames.HOTWIRE, "unknown"), "ornithe",
                 findVersion("minecraft", "unknown"),
                 new LocalJars(FabricLoader.getInstance().getGameDir(), LocalJars.findLauncherHomes()));
     }

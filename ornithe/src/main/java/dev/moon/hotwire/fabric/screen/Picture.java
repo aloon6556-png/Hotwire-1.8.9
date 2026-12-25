@@ -1,0 +1,94 @@
+package dev.moon.hotwire.fabric.screen;
+
+import dev.moon.hotwire.concurrent.Tasks;
+import dev.moon.hotwire.fabric.version.Spellings;
+import dev.moon.hotwire.modrinth.WebpLossless;
+import dev.moon.hotwire.ui.widgets.Canvas;
+import dev.moon.hotwire.ui.widgets.IconPixels;
+import dev.moon.hotwire.ui.widgets.OtherImages;
+import java.io.IOException;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadPoolExecutor;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resource.Identifier;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class Picture implements Canvas.Image {
+    private static final Logger LOGGER = LoggerFactory.getLogger(Picture.class);
+
+    private static final ThreadPoolExecutor FITTER = Tasks.makeQuiet("hotwire-pictures-", 1);
+
+    private final String name;
+    private final IconPixels pixels;
+    private @Nullable Identifier texture;
+    private int textureWidth;
+    private int textureHeight;
+    private @Nullable CompletableFuture<int[]> fitting;
+    private int fittingWidth;
+    private int fittingHeight;
+
+    private Picture(String name, IconPixels pixels) {
+        this.name = name;
+        this.pixels = pixels;
+    }
+
+    public static Optional<Picture> decode(String name, String url, byte[] bytes) {
+        try {
+            IconPixels pixels = WebpLossless.isWebp(bytes) ? WebpLossless.decode(bytes)
+                    : OtherImages.decodePicture(bytes);
+            return Optional.ofNullable(pixels).map(read -> new Picture(name, read));
+        } catch (IOException | RuntimeException e) {
+            LOGGER.info("[Hotwire] the picture {} could not be read: {}", url, e.toString());
+            return Optional.empty();
+        }
+    }
+
+    public int getWidth() {
+        return this.pixels.getWidth();
+    }
+
+    public int getHeight() {
+        return this.pixels.getHeight();
+    }
+
+    @Nullable Identifier findTexture(int width, int height, boolean mayMake) {
+        if (this.texture != null && this.textureWidth == width && this.textureHeight == height) {
+            return this.texture;
+        }
+        CompletableFuture<int[]> pending = this.fitting;
+        if (pending == null || this.fittingWidth != width || this.fittingHeight != height) {
+            if (pending != null) {
+                pending.cancel(false);
+            }
+            this.fittingWidth = width;
+            this.fittingHeight = height;
+            this.fitting = CompletableFuture.supplyAsync(() -> this.pixels.makeFitted(width, height), FITTER);
+            return this.texture;
+        }
+        if (!mayMake || !pending.isDone() || pending.isCompletedExceptionally()) {
+            return this.texture;
+        }
+        this.release();
+        this.texture = ModIcons.makeTexture("picture/" + this.name, width, height, pending.join());
+        this.textureWidth = width;
+        this.textureHeight = height;
+        this.fitting = null;
+        return this.texture;
+    }
+
+    @Override
+    public void release() {
+        if (!Minecraft.getInstance().isOnSameThread()) {
+            Spellings.execute(this::release);
+            return;
+        }
+        Identifier made = this.texture;
+        if (made != null) {
+            Spellings.releaseTexture(made);
+            this.texture = null;
+        }
+    }
+}

@@ -1402,7 +1402,7 @@
   "hotwire.store.pack.downloaded": "Το %s κατέβηκε. Ενεργοποίησέ το με τον διακόπτη του.",
   "hotwire.store.pack.turned_on": "Το %s είναι ενεργό.",
   "hotwire.store.pack.turned_off": "Το %s είναι ανενεργό.",
-  "hotwire.store.pack.shader_needs_iris": "Τα shaders χρειάζονται το Iris! Πάρ' το πρώτα από την καρτέλα Mods.",
+  "hotwire.store.pack.shader_needs_iris": "Τα shaders χρειάζονται το Cera! Πάρ' το πρώτα από την καρτέλα Mods.",
   "hotwire.store.pack.failed": "Το %s δεν άλλαξε κατάσταση: %s",
   "hotwire.store.local": "Τοπικά αρχεία",
   "hotwire.store.local_back": "Περιήγηση στο Modrinth",

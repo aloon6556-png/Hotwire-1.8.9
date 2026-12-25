@@ -102,5 +102,9 @@ public interface SwitchUnits {
 
     void redrawChunks();
 
+    /** Closes what the mods show while they are still on, so that it can stop what it runs by itself. */
+    default void closeViewsBefore(Collection<String> mods) {
+    }
+
     List<String> closeViews(Collection<String> mods);
 }

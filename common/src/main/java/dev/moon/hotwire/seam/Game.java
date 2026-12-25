@@ -63,6 +63,10 @@ public interface Game {
 
     boolean isOnGameThread();
 
+    /** Adds the starts of a mod's new entrypoints that are not of the loader's own kinds. */
+    default void collectOtherStarts(String id, Set<String> added, List<Runnable> into) {
+    }
+
     void runOnGame(Runnable work);
 
     void copyToClipboard(String text);

@@ -1,0 +1,140 @@
+# Hotwire on Minecraft 1.8.9 (Ornithe, OneClient)
+
+An unofficial port for private use, built from `dearIrene/hotwire-public` at `2f930af9` (0.9.8.2-beta.6). The license
+(PolyForm Strict with extra terms, see `../LICENSE.md`) does not allow passing on changed versions: do not publish
+this folder or its jar.
+
+## Layout
+
+- `../common` is the author's engine and UI. It is compiled as it is, with the changes listed below.
+- `../fabric` is the author's side for newer versions. The files named in `reused.txt` have no Minecraft in them and
+  are compiled from there.
+- `src` holds the 1.8.9 versions of all other files of `fabric`, under the same package and class names, so that a
+  newer Hotwire can be compared file by file.
+- Mappings are Feather, events come from OSL 0.24.0, the shipped jar carries Ornithe's gen2 intermediary names.
+
+## Building
+
+    JAVA_HOME=<a JDK 25> ./gradlew build      # in this folder
+
+The jar is `build/libs/hotwire-<version>+mc1.8.9.unofficial.jar`. If `meta.ornithemc.net` does not answer, run it
+again. The game that Gradle compiles against also has the dedicated server's members, and the client's jar does not:
+look for missing references against the shipped client jar before using a build.
+
+## What must stay as it is
+
+OneConfig has a page of its own for Hotwire. It finds it by the mod id `hotwire`, the version line, the package
+`dev.moon.hotwire.api` and `META-INF/services/dev.moon.hotwire.api.HotwireApi`.
+
+## What differs from newer versions
+
+- **Always on:** Argentum, Pylon and ForgeCompat (`ModPolicy.ALWAYS_ON`). The window and the renderer come from them.
+- **Only at the next start:** Cera and Sarcio (`EngineStart.OFF_AT_START`). Sarcio brings Netty 4.2, which stays
+  loaded, and changes `PacketByteBuf` to fit: with it off, `array()` meets direct buffers and no server can be joined
+  or pinged. For the same reason it is not added to a running game (`ModPolicy.isStartOnly`).
+- **With the world reopened:** Starlight and SoundFix. The mark is a lasting one (`ModSwitcher.noteWorldBound`). On a
+  server Hotwire leaves it instead, and the conflict finder says so and asks each time
+  (`BrokenModRun.allowWorldReopen`).
+- **Kept off over a restart**, a mod comes back by being added, not by being turned on. Then these only come at the
+  next start: Async Logger and PolyPlus (they set themselves up before the game does), SoundFix, Sarcio,
+  MinecraftCapes (its hook wants the arguments of the player model's constructor) and Windows Priority Boost (see JNA
+  below).
+- Shader packs go to Cera, where the original asks Iris (`PackFolders`, `ProfileLookSide`).
+- 1.8.9 has no data packs and no core shaders: those pages are left out. It has no tinyfd either. Pylon carries SDL 3,
+  so the file window, the crash box (`Dialogs`) and files dropped onto the window (`FileDrops`) are SDL's, as on 26.3.
+  Pylon also sets `java.awt.headless`, so Java's own windows and its `Desktop` are only used without Pylon, and links
+  and folders are opened by the system's command.
+- `/hotwire` and `/hotwire bug` answer in plain chat lines.
+- Nothing is sent to servers. The channels of the original (rules of a server that runs Hotwire, mod lists of players
+  in a shared world) are not ported, and the page of players stays hidden.
+- Problems are written to `hotwire/reports` only. The sender of the original is never made.
+
+## Traps found on the way
+
+- OneClient's `.minecraft/mods/<cluster>` is a junction, and Knot knows the real paths. Compare jars by
+  `KnotInternals.findOnClassPath`.
+- Windows renames no jar that a `ZipFile` holds open: `ClassFacts.letGo`.
+- `Minecraft.world` and `player` are lent a stand-in by OneClient's title screen while it draws. Ask
+  `Spellings.findWorld`, `findPlayer` and `findConnection`.
+- The game holds an `IntegratedServer` from its constructor on: `Spellings.findServer`.
+- The mods folder can hold two jars of one mod: the launcher puts its own beside one made by hand. The loader runs the
+  higher version. `EarlyModsReader.findRunning` takes that one too, and a mod that stays off takes its other jars
+  along.
+- A mod deleted in this session is still on the loader's list. `FolderJars` asks `isDeleted` like the other ways in,
+  or its jar would be passed over in the mods folder. As in the original it comes back at once in the version it had,
+  and in any other at the next start (`AddSupport.restoreDeleted`).
+- Mods bring newer versions of the game's own libraries, and theirs win: JNA is 3.4.0 or 5.19.1, Netty 4.0 or 4.2. A
+  field that `JarBin` sets has another type in each, so it is set by reflection. Test what touches a library with and
+  without such mods.
+- That holds at a start only. A jar added to a running game comes behind the game's own library, so a mod that carries
+  a newer one gets the old: Windows Priority Boost calls a JNA 5 method, meets JNA 3.4.0 and does nothing.
+  `CarriedNeeds.isNeededOverGames` looks for what the game's copy lacks and leaves such a mod for the next start.
+- OSL keeps one "current server". When a world is opened while the one before is still saving, its events carry null.
+- `options.txt` is shared with newer versions, which write keys by name. OneConfig translates the file both ways, but
+  only one that it saw being loaded: switched off and on while the game runs, it saves in the old format, and the
+  newer versions lose their keys. `SharedOptions` looks at what was written and translates it if need be. Its hooks
+  sit in a mixin of their own (`SharedOptionsMixin`, priority 2000), outside of OneConfig's.
+- OneConfig keeps the packs of 1.8.9 as `oneconfig_legacy_resourcePacks` in that file. `OptionLines` must not carry
+  those lines along, or every new choice of packs is lost.
+- OneConfig starts at its first page after `Screen.init(Minecraft, int, int)`; `resize` keeps the page
+  (`Spellings.resize`).
+- A mod's screen is closed before its mod goes off (`SwitchUnits.closeViewsBefore`). OneClient's menus are Compose
+  scenes: closed after the off, they have no code left to end with, run on and make the mod look restart-only.
+- `ComposeScreen` replaces `handleInputs` and only passes unused keys on to `keyPressed`, so Hotwire's key needs a
+  hook there to work on OneClient's start screen (`ScreenMixin`, `OpenKey.pressAtHome`). `FirstMenu` tells which
+  screen that is.
+- PolyCompose, OneConfig and Fabric Language Kotlin are held by the game's own objects while in a world, but by
+  nothing that uses them meanwhile: `FieldReferences.unusedMeanwhile`.
+- The way back of a screen can be OneClient's lobby or pause menu with their mod off, which draw nothing.
+  `ModViews.skipOff` opens the title screen or the game instead, but never amid a switch: a mod's hooks run again
+  before it counts as on, and the two would open each other for ever.
+- The Controls menu draws a row for every category the game knows and crashes on one without a key
+  (`KeyBindingRecorder.dropEmptyCategory`). OneConfig hides that while it is on.
+- Every built-in pack of OSL is a line in the Resource Packs screen, so the helper packs of mods that are off go into
+  the pack that holds those of the mods (`BundledModResourcePacksMixin`). Packed Packs leaves packs without an icon
+  behind.
+- 1.8.9 connects as `ConnectScreen` is made, and OneClient's lobby makes one itself. `ConnectScreenMixin` therefore
+  holds the join of a profile's server in there and makes a new screen after the switch.
+- The thread that connects goes on before Netty's thread has set the new connection up, with no lock between them: one
+  join in about seventy hung at "logging in" (`autoRead` on, but nothing read), with or without a held join. In
+  `ConnectionMixin` it waits for the set-up as well.
+- 1.8.9 turns `autoRead` off on the sending thread and on again on Netty's. Sarcio brings Netty 4.2, which queues the
+  "off", so it can win: a host then reads nothing of a new guest and drops it after 30 s (18 of 30,000 tries outside
+  the game, none on the game's own Netty 4.0). `ConnectionMixin` reads once more after `setProtocol`, as a task of its
+  own and never on a world's in-memory connection: that one reads at once, before the next listener is set, and the
+  join dies.
+- A mod that can never be turned off is left out of profiles (`HotwireEngine.findProfileMods`, `ModsPage`): 1.8.9
+  always has four of them, and a profile written without them was never fully in.
+- Argentum gives the game's objects slots that other mods hand something to: LegacySkinLayers puts a function into
+  every model part of a player it draws. Such a slot is a field of another mod's mixin, which the original leaves
+  alone, so the mod went on drawing after its off and was taken for restart-only as soon as a player was in view.
+  `FieldGiveBacks.isHandedToAnother` empties it, and a mod comes back on only when the search for what holds it is
+  over (`SwitchRunner.isSearchOver`). An empty world hides this: test with players, mobs and items in view.
+- The game leaves the world that was left in its renderer, its chunk storage, the particles and more until the next
+  world comes. Newer versions clear them. A count of what a mod still holds then finds a whole world, so
+  `ClosedWorldHolders.letGoOfGamesOwn` empties them first. OneClient's menu has a world of its own, which must stay.
+- SoundFix makes the sound engine an object of its own class. After its off the game gets a new engine, which plays
+  nothing until `SoundManager.reload` (`SoundRestart`), and the old one has to be closed, or its thread runs on.
+- `inject-interface` lines only work as a class loads. `InjectedInterfaces` has the class rebuilt once with the mod
+  that brings them. The code of such an interface moves to a class beside the game's: casts to the game's class need
+  the game's own object (`ClassSplit.castObjects`), and the closed classes and members of the mod that it uses must be
+  opened (`BatchShapes.findShutUses`). To see what is generated, start with `-Dhotwire.dump=<folder>`.
+- Ornithe's config library loads options at two moments of the start. A mod added later would run on the defaults and
+  save them over its file: `ScopedConfigManagerMixin` loads them as they are registered.
+- OneConfig sets up its own on/off switch for other mods once, at the start. A mod added later has its page and the
+  right values there, but gets that switch only at the next start.
+- With two jars of one mod kept off, both are called `.disabled`, and which one the game ran cannot be told from the
+  names any more. `DoubleJars` writes it down (`config/hotwire/double-jars.json`).
+- A crash that repeats is taken for the same one by twelve frames (`CrashPolicy`), not by the first alone: a library
+  throws from the same line whichever mod called it, and the wrong mod was turned off.
+- 1.8.9 logs what the handling of a packet throws and goes on, and servers make it throw now and then. Sarcio even
+  hides that line. On newer versions such a throw ends the connection, so the original takes one within 30 s of a
+  switch for that switch's, and here it turned off mods that had nothing to do with it. `CrashGuard.handleLogged` only
+  blames a mod that is in the trace, or one that was just switched and has a hook in a method of the trace. That is
+  read from the class (`MergedMembers.findHooking`), as a hook that came in later runs in a hidden class, which stack
+  traces leave out.
+- The client and the world's own server share a plain list of types (`TypeInstanceMultiMap`) without a lock. The
+  server adds to it as a world opens, and a chunk that the client makes at that moment throws and stays empty.
+  `TypeInstanceMultiMapMixin` puts a list in its place that two threads may use.
+- Older Ornithe mods with seven-digit names (`C_1234567`) cannot run on gen2 names. Hotwire refuses them.
+- The world is saved with a pause of 10 ms for each chunk (`ChunkIo`), so waiting for it needs patience.

@@ -30,6 +30,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Stream;
+import net.fabricmc.loader.api.FabricLoader;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,6 +59,7 @@ public final class DisabledMods {
 
     private final List<PendingChange.OffAtStart> offAtStart;
     private final UpdateQueue queue;
+    private final DoubleJars doubleJars = new DoubleJars(FabricLoader.getInstance().getConfigDir());
 
     private final Map<String, Path> onAtNextStart = new ConcurrentHashMap<>();
 
@@ -102,6 +105,7 @@ public final class DisabledMods {
                         LOGGER.warn("[Hotwire] {} could not be turned off for the next start", id, e);
                     }
                 }
+                this.disableDoubles(id);
             }
         }
     }
@@ -153,6 +157,7 @@ public final class DisabledMods {
     public void restore(List<String> order) {
         this.awaitRenames();
         for (String id : order) {
+            this.restoreDoubles(id);
             Path disabledJar = this.installed.isDisabled(id) ? this.installed.findFolderJarOf(id) : null;
             if (disabledJar == null) {
                 Path jar = this.installed.findFolderJarOf(id);
@@ -205,6 +210,7 @@ public final class DisabledMods {
             if (result instanceof ModAdder.Result.Added) {
                 this.installed.onRestored(id, jar);
                 this.dropOffAtClose(jar);
+                this.restoreDoubles(id);
             } else {
                 this.renameBackOrAtClose(id, jar, result);
             }
@@ -235,6 +241,7 @@ public final class DisabledMods {
         if (result instanceof ModAdder.Result.Added) {
             this.installed.onRestored(id, jar);
             this.dropOffAtClose(jar);
+            this.restoreDoubles(id);
             LOGGER.info("[Hotwire] {} is back from its kept-off jar, added with the world closed", id);
         } else {
             this.renameBackOrAtClose(id, jar, result);
@@ -282,6 +289,7 @@ public final class DisabledMods {
             if (jar == null || this.installed.isDisabled(id)) {
                 continue;
             }
+            this.disableDoubles(id);
             try {
                 this.installed.onDisabled(id, DisabledJars.disable(jar, this.installed.isRunningFromFolderJar(id)));
                 GameLog.LOGGER.info("[Hotwire] {} stays off: {} is now {}", id, jar.getFileName(), jar.getFileName()
@@ -301,6 +309,50 @@ public final class DisabledMods {
         if (!failed.isEmpty()) {
             String said = Lang.get("hotwire.switch.kept_off_failed", failed);
             Games.getNow().runOnGame(() -> this.say.accept(said, true));
+        }
+    }
+
+    // Another jar of the mod beside the one that runs would take its place at the next start.
+    private void disableDoubles(String id) {
+        Path ran = this.installed.findFolderJarOf(id);
+        List<Path> doubles = this.installed.getDoublesOf(id).stream().filter(Files::exists).toList();
+        if (ran == null || doubles.isEmpty()) {
+            return;
+        }
+        this.doubleJars.remember(id, Stream.concat(Stream.of(ran), doubles.stream())
+                .map(jar -> jar.getFileName().toString()).toList());
+        for (Path jar : doubles) {
+            try {
+                Path renamed = DisabledJars.disable(jar, false);
+                GameLog.LOGGER.info("[Hotwire] {} is another jar of {} and stays off with it: it is now {}",
+                        jar.getFileName(), id, renamed.getFileName());
+            } catch (IOException | RuntimeException e) {
+                if (!this.isLeftToTheClose(jar, false)) {
+                    LOGGER.warn("[Hotwire] {}, another jar of {}, could not be kept off with it", jar.getFileName(),
+                            id, e);
+                }
+            }
+        }
+    }
+
+    private void restoreDoubles(String id) {
+        List<Path> doubles = this.installed.getDoublesOf(id);
+        if (doubles.isEmpty()) {
+            return;
+        }
+        this.doubleJars.forget(id);
+        for (Path jar : doubles) {
+            this.dropOffAtClose(jar);
+            Path disabled = jar.resolveSibling(jar.getFileName() + DisabledJars.SUFFIX);
+            if (Files.exists(jar) || !Files.isRegularFile(disabled)) {
+                continue;
+            }
+            try {
+                DisabledJars.rename(disabled);
+            } catch (IOException e) {
+                LOGGER.warn("[Hotwire] {}, another jar of {}, could not get its name back", disabled.getFileName(), id,
+                        e);
+            }
         }
     }
 
@@ -337,6 +389,7 @@ public final class DisabledMods {
 
         ModManifest manifest = JarLookup.findManifest(jar);
         if (manifest != null) {
+            this.restoreDoubles(manifest.id());
             this.onAtNextStart.put(manifest.id(), jar);
             this.cancelOffAtNextStart(manifest.id());
         }

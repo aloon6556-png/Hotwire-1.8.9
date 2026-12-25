@@ -1,5 +1,6 @@
 package dev.moon.hotwire.report;
 
+import dev.moon.hotwire.classfile.GameNames;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -7,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class FreezeBlame {
-    private static final String RENDER_THREAD = "\"Render thread\"";
+    private static final String RENDER_THREAD = "\"" + GameNames.DRAW_THREAD + "\"";
 
     private static final Pattern FRAME_PREFIX = Pattern.compile("^.*/(?!0x)");
     private static final String HOTWIRE = "dev.moon.hotwire.";
