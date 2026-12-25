@@ -6,6 +6,7 @@ import dev.moon.hotwire.api.Reason;
 import dev.moon.hotwire.api.SwitchResult;
 import dev.moon.hotwire.concurrent.Tasks;
 import dev.moon.hotwire.config.HotwireSettings;
+import dev.moon.hotwire.config.ProfileStore;
 import dev.moon.hotwire.jar.ModManifest;
 import dev.moon.hotwire.plan.SwitchPlan;
 import dev.moon.hotwire.redefine.InitHookRuns;
@@ -37,6 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +57,14 @@ final class SwitchRequests {
     private final DisabledMods disabled;
     private final Supplier<@Nullable ModScreen> screen;
     private final Say say;
+
+    /** What a change of several parts has done so far. It waits here to be told as one once all of it is over. */
+    private record SoFar(ModSwitcher.Result.@Nullable Done first, String said, String more, String hint,
+            List<String> off, List<String> on) {
+    }
+
+    private boolean toldAsOne;
+    private @Nullable SoFar soFar;
 
     SwitchRequests(HotwireEngine engine, Tasks tasks, InstalledMods installed, HotwireSettings settings,
             DisabledMods disabled, Supplier<@Nullable ModScreen> screen, Say say) {
@@ -97,7 +107,7 @@ final class SwitchRequests {
         if (rest.isEmpty()) {
             return brought;
         }
-        return this.run(runner -> runner.turnOn(rest), false, rest, quiet, false).thenCombine(brought,
+        return this.run(runner -> runner.turnOn(rest), false, rest, quiet, this.toldAsOne).thenCombine(brought,
                 SwitchRequests::combine);
     }
 
@@ -108,13 +118,18 @@ final class SwitchRequests {
                 reopening.add(disabledIds.get(at));
             }
         }
-        ModScreen current = this.screen.get();
+        ModScreen current = this.findShown();
         if (reopening.isEmpty() || current == null || Games.getNow().findReopenRefusal().isPresent()) {
             return;
         }
         current.offerReopen(new ReopenPanel.Offer(false, reopening, null,
                 PlayerMessages.joinNames(reopening, this.installed::nameOf), Lang.get("hotwire.reopen.why.on_world"),
                 false));
+    }
+
+    // One that was closed meanwhile is still there but shows no window, so what it would ask is said in its place.
+    private @Nullable ModScreen findShown() {
+        return Games.getNow().isHotwireShown() ? this.screen.get() : null;
     }
 
     private @Nullable CheckedResult turnOnBringingBack(SwitchRunner runner, List<String> ids,
@@ -180,9 +195,118 @@ final class SwitchRequests {
         return new SwitchResult(SwitchResult.Kind.DONE, both, switched.message());
     }
 
+    /** Turns some mods off and then others on, told and undone as the one change it is. */
     @SuppressWarnings("FutureReturnValueIgnored")
-    CompletableFuture<SwitchResult> run(Function<SwitchRunner, CheckedResult> work) {
-        return this.run(work, false, List.of(), false, false);
+    void switchBoth(List<String> off, List<String> on) {
+        this.toldAsOne = true;
+        this.switchFor(true, off, false).whenComplete((result, error) -> Games.getNow().runOnGame(() -> {
+            if (result == null || !result.isDone()) {
+                this.tellAsOne(List.of());
+            } else {
+                this.turnOn(on);
+            }
+        }));
+    }
+
+    /** Turns mods on, told and undone as one change, also where some of them come back by being added. */
+    @SuppressWarnings("FutureReturnValueIgnored")
+    void turnOn(List<String> ids) {
+        List<String> back = ids.stream().filter(this.disabled::isDisabledSinceStart).toList();
+        this.toldAsOne |= !back.isEmpty() && ids.size() > 1;
+        boolean waits = this.toldAsOne;
+        this.switchFor(false, ids, false).whenComplete((result, error) -> Games.getNow().runOnGame(() -> {
+            if (waits) {
+                this.tellAsOne(back);
+            }
+        }));
+    }
+
+    // Each mod that was added said so on its own, one in the place of the other. What went wrong keeps its own card.
+    private void tellAsOne(List<String> back) {
+        SoFar done = this.soFar;
+        this.toldAsOne = false;
+        this.soFar = null;
+        List<String> came = back.stream().filter(this.engine::isOn).toList();
+        if (done == null) {
+            if (came.size() > 1) {
+                this.engine.showSwitched(this.describeCame("hotwire.switch.back_on", came), "", List.of(), came);
+            }
+            return;
+        }
+        String said = done.said() + (came.isEmpty() ? "" : " " + this.describeCame("hotwire.switch.also_back", came))
+                + done.more();
+        List<String> on = Stream.concat(done.on().stream(), came.stream()).toList();
+        this.engine.showSwitched(said, done.hint().isEmpty() || on.isEmpty() ? done.hint()
+                : Lang.get("hotwire.switch.hint.session_both"), done.off(), on);
+    }
+
+    private String describeCame(String key, List<String> ids) {
+        return Lang.get(key, PlayerMessages.joinNames(ids, this.installed::nameOf));
+    }
+
+    private void tell(ModSwitcher.Result.Done done, String said, String more, String hint, boolean untilOn) {
+        List<String> order = done.plan().order();
+        boolean off = done.plan().direction() == SwitchPlan.Direction.OFF;
+        SoFar before = this.soFar;
+        if (!this.toldAsOne) {
+            this.engine.showSwitched(said + more, hint, off ? order : List.of(), off ? List.of() : order);
+        } else if (off) {
+            this.soFar = new SoFar(done, said, more + (untilOn ? " " + Lang.get("hotwire.switch.both_kept") : ""),
+                    hint, order, List.of());
+        } else if (before == null || before.first() == null) {
+            this.soFar = new SoFar(null, said, more, hint, List.of(), order);
+        } else {
+            this.soFar = new SoFar(null, PlayerMessages.describeBoth(before.first(), done, this.installed::nameOf),
+                    before.more() + more, before.hint(), before.off(), order);
+        }
+    }
+
+    @SuppressWarnings("FutureReturnValueIgnored")
+    CompletableFuture<SwitchResult> runPlan(ProfileStore.ProfilePlan plan, SwitchHistory.Cause cause, String by,
+            boolean quiet) {
+        // A mod that was off as the game started is no part of the game yet, and comes back as a mod that is added.
+        List<String> back = plan.turnOn().stream().filter(this.disabled::isDisabledSinceStart).toList();
+        List<String> on = plan.turnOn().stream().filter(id -> !back.contains(id)).toList();
+        if (!back.isEmpty() && on.isEmpty() && plan.turnOff().isEmpty()) {
+            return this.bringBack(back, "", quiet);
+        }
+        CompletableFuture<SwitchResult> first = this.run(runner -> {
+            CheckedResult off = runner.turnOff(plan.turnOff());
+            SwitchHistory.get().recordDone(off.result(), cause, by);
+            if (PlayerMessages.isBad(off.result()) || on.isEmpty()) {
+                return off;
+            }
+            CheckedResult turnedOn = runner.turnOn(on);
+            SwitchHistory.get().recordDone(turnedOn.result(), cause, by);
+            return turnedOn;
+        }, false, List.of(), quiet, false);
+        if (back.isEmpty()) {
+            return first;
+        }
+        CompletableFuture<SwitchResult> whole = new CompletableFuture<>();
+        first.whenComplete((result, error) -> Games.getNow().runOnGame(() -> {
+            if (error != null) {
+                whole.completeExceptionally(error);
+            } else if (!result.isDone()) {
+                whole.complete(result);
+            } else {
+                this.bringBack(back, result.message(), quiet).whenComplete((brought, failure) -> whole.complete(
+                        brought == null ? new SwitchResult(SwitchResult.Kind.FAILED, List.of(),
+                                Lang.get("hotwire.failed", failure)) : combine(result, brought)));
+            }
+        }));
+        return whole;
+    }
+
+    // In the menu one message takes the place of the other, so the last one names them all. The chat keeps each.
+    private CompletableFuture<SwitchResult> bringBack(List<String> ids, String soFar, boolean quiet) {
+        return this.switchFor(false, ids, quiet).whenComplete((result, error) -> Games.getNow().runOnGame(() -> {
+            List<String> came = ids.stream().filter(this.engine::isOn).toList();
+            if (!quiet && Games.getNow().isHotwireShown() && came.size() > (soFar.isEmpty() ? 1 : 0)) {
+                this.say.show(soFar.isEmpty() ? this.describeCame("hotwire.switch.back_on", came)
+                        : soFar + " " + this.describeCame("hotwire.switch.also_back", came), false, "");
+            }
+        }));
     }
 
     @SuppressWarnings("FutureReturnValueIgnored")
@@ -213,14 +337,15 @@ final class SwitchRequests {
                     ? parts.runner().getSwitcher().getStayedOn() : List.of();
             List<String> leftOut = !off && result.result() instanceof ModSwitcher.Result.Done
                     ? parts.runner().getSwitcher().getLeftOut() : List.of();
-            String said = PlayerMessages.describe(result.result(), this.installed::nameOf, untilOn)
-                    + (stayed.isEmpty() ? "" : " " + Lang.get("hotwire.switch.stayed_on", stayed.stream()
+            String sentence = PlayerMessages.describe(result.result(), this.installed::nameOf, untilOn);
+            String more = (stayed.isEmpty() ? "" : " " + Lang.get("hotwire.switch.stayed_on", stayed.stream()
                             .map(this.installed::nameOf).collect(Collectors.joining(", "))))
                     + (leftOut.isEmpty() ? "" : " " + Lang.get("hotwire.switch.left_out_deleted", leftOut.stream()
                             .map(this.installed::nameOf).collect(Collectors.joining(", "))))
                     + PlayerMessages.describe(result.check())
                     + PlayerMessages.describeFaults(result.result(), result.faults().size())
                     + (!off && InitHookRuns.takeJoinLeft() ? " " + Lang.get("hotwire.switch.finishes_at_join") : "");
+            String said = sentence + more;
 
             if (result.result() instanceof ModSwitcher.Result.Failed failed
                     ? FailureReports.isUnplanned(failed.cause()) : !result.faults().isEmpty()) {
@@ -236,7 +361,7 @@ final class SwitchRequests {
                 this.engine.shareWithOthers(off ? SharedChange.Kind.OFF : SharedChange.Kind.ON, done.plan().order(),
                         "");
             }
-            ModScreen current = this.screen.get();
+            ModScreen current = searching ? this.screen.get() : this.findShown();
 
             List<String> asked = (!ids.isEmpty() || !(result.result() instanceof ModSwitcher.Result.Failed planned))
                     ? ids : planned.plan().order();
@@ -287,7 +412,7 @@ final class SwitchRequests {
                 String hint = lasting ? Lang.get("hotwire.switch.hint.session") : "";
                 if (undoable && !bad && result.result() instanceof ModSwitcher.Result.Done done
                         && !done.plan().order().isEmpty()) {
-                    this.engine.showSwitched(said, hint, off, done.plan().order());
+                    this.tell(done, sentence, more, hint, untilOn);
                 } else {
                     this.say.show(said, bad, hint);
                 }

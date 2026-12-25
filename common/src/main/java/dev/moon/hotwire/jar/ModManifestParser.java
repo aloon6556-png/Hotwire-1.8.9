@@ -19,6 +19,11 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 public final class ModManifestParser {
+    // What the mods themselves leave out. Legacy LWJGL3 brings a Keyboard of its own, and PolyCompose stops the start
+    // of the game when it can't change the one of LWJGL 2.
+    private static final Map<String, Map<String, List<String>>> KNOWN_BREAKS = Map.of(
+            "legacy-lwjgl3", Map.of("polycompose", List.of("*")));
+
     private ModManifestParser() {
     }
 
@@ -42,7 +47,7 @@ public final class ModManifestParser {
                 parseEntrypoints(root),
                 parseMixinConfigs(root),
                 asText(root.get("accessWidener")).or(() -> asText(root.get("classTweaker"))),
-                parseRelations(root),
+                withKnown(id, parseRelations(root)),
                 asTexts(root.get("provides")),
                 readNestedJars(root),
                 parseMenuParent(root, id),
@@ -169,6 +174,17 @@ public final class ModManifestParser {
             out.put(relation, Map.copyOf(ranges));
         }
         return out;
+    }
+
+    private static Map<Relation, Map<String, List<String>>> withKnown(String id,
+            Map<Relation, Map<String, List<String>>> declared) {
+        Map<String, List<String>> known = KNOWN_BREAKS.get(id);
+        if (known != null) {
+            Map<String, List<String>> all = new LinkedHashMap<>(known);
+            all.putAll(declared.getOrDefault(Relation.BREAKS, Map.of()));
+            declared.put(Relation.BREAKS, Map.copyOf(all));
+        }
+        return declared;
     }
 
     private static List<String> readNestedJars(JsonObject root) {

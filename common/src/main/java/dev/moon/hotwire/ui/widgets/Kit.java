@@ -69,7 +69,12 @@ public final class Kit {
     }
 
     public static Part check(BooleanSupplier ticked, Runnable action) {
-        return new Check(ticked).width(Check.SIDE).height(Check.SIDE).press((button, modifiers) -> action.run());
+        return tick(ticked).press((button, modifiers) -> action.run());
+    }
+
+    /** A box that only shows what is ticked: the row it stands in takes the clicks. */
+    public static Part tick(BooleanSupplier ticked) {
+        return new Check(ticked).width(Check.SIDE).height(Check.SIDE);
     }
 
     public static final class Check extends Part {

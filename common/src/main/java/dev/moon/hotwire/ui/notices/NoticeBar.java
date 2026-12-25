@@ -8,6 +8,7 @@ import dev.moon.hotwire.ui.widgets.Element;
 import dev.moon.hotwire.ui.widgets.Palette;
 import dev.moon.hotwire.ui.widgets.Part;
 import dev.moon.hotwire.ui.widgets.Sparks;
+import dev.moon.hotwire.ui.widgets.Stop;
 import dev.moon.hotwire.ui.widgets.Text;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +22,8 @@ public final class NoticeBar extends Element {
     private static final int ONE_LINE = 26;
     private static final int TWO_LINES = 40;
     private static final int LINE = 11;
-    private static final int TITLE_LINES = 2;
+    // Room for a whole sentence: the end of a long one often says what to do about it.
+    private static final int TITLE_LINES = 4;
     private static final int DETAIL_LINES = 5;
     private static final int PAD = 10;
     private static final int GAP = 6;
@@ -29,7 +31,7 @@ public final class NoticeBar extends Element {
 
     private int topInset;
     private boolean rising;
-    private int bottomInset;
+    private IntSupplier bottomInset = () -> 0;
     private IntSupplier leftInset = () -> 0;
 
     private static final int DRIFT = 28;
@@ -136,7 +138,7 @@ public final class NoticeBar extends Element {
             return;
         }
         String title = getFirstSentence(flat);
-        String detail = hint.isEmpty() ? flat.substring(title.length()).strip() : hint;
+        String detail = (flat.substring(title.length()).strip() + " " + hint).strip();
         Notice notice = (failure ? Notice.ofBad(title, detail) : Notice.ofDone(title, detail)).withAction(action);
         this.lastSaid = notice;
         Notices.show(notice);
@@ -222,7 +224,7 @@ public final class NoticeBar extends Element {
     }
 
     private void stack() {
-        int at = this.rising ? this.getHeight() - this.bottomInset : EDGE + this.topInset;
+        int at = this.rising ? this.getHeight() - this.bottomInset.getAsInt() : EDGE + this.topInset;
         for (Card card : this.cards) {
             if (card.leaving) {
                 continue;
@@ -285,6 +287,16 @@ public final class NoticeBar extends Element {
         return false;
     }
 
+    @Override
+    public void collectStops(List<Stop> found) {
+        for (int i = 0; i < this.cards.size(); i++) {
+            Card card = this.cards.get(i);
+            if (!card.leaving && card.notice.action() != null && card.actionWidth > 0) {
+                found.add(new Stop(this, i, card.actionX - 2, card.actionY - 2, card.actionWidth + 4, LINE + 2, null));
+            }
+        }
+    }
+
     private boolean isPointerOn(Card card) {
         return this.isOn(card, this.getPointerX(), this.getPointerY());
     }
@@ -296,7 +308,7 @@ public final class NoticeBar extends Element {
         return px >= x && px < x + card.width && py >= y && py < y + card.getHeight();
     }
 
-    public void riseFromBottom(int inset, IntSupplier left) {
+    public void riseFromBottom(IntSupplier inset, IntSupplier left) {
         this.rising = true;
         this.bottomInset = inset;
         this.leftInset = left;

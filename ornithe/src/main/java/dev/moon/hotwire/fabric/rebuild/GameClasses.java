@@ -22,6 +22,7 @@ import java.lang.ref.SoftReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -39,6 +40,7 @@ import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.handler.ClientPlayNetworkHandler;
+import net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher;
 import net.minecraft.client.render.model.block.BakedModel;
 import net.minecraft.client.render.texture.TextureAtlasSprite;
 import net.minecraft.client.render.world.RenderChunk;
@@ -308,6 +310,7 @@ public final class GameClasses implements SwitchApplier.Game {
     }
 
     private static final int LONG_LIVED_DEPTH = 4;
+    private static final int PARTS_DEPTH = 2;
     private static final Set<String> WORLD_OBJECTS = Set.of(
             "net.minecraft.entity.Entity", "net.minecraft.unmapped.C_42232651",
             "net.minecraft.block.entity.BlockEntity", "net.minecraft.unmapped.C_40735137",
@@ -484,16 +487,47 @@ public final class GameClasses implements SwitchApplier.Game {
 
     public static List<Object> findLongLived() {
         Minecraft client = Minecraft.getInstance();
+        Predicate<Class<?>> isOwn = type -> GameNames.isGame(type.getName()) && !isWorldRoot(type);
         List<Object> found = new ArrayList<>(List.of(client));
-        found.addAll(Fields.findBelow(client, LONG_LIVED_DEPTH,
-                type -> GameNames.isGame(type.getName()) && !isWorldRoot(type)));
+        found.addAll(Fields.findBelow(client, LONG_LIVED_DEPTH, isOwn));
         sortAsMade(client, found);
+        addRenderers(client, isOwn, found);
 
         ClientPlayNetworkHandler connection = Spellings.findConnection();
         if (connection != null) {
             found.add(connection);
         }
         return found;
+    }
+
+    /** 1.8.9 makes a renderer for each kind of entity as it starts, slim players' too, and has most of them in maps. */
+    private static void addRenderers(Minecraft client, Predicate<Class<?>> isOwn, List<Object> found) {
+        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.addAll(found);
+        for (Object dispatcher : new @Nullable Object[] {client.getEntityRenderDispatcher(),
+                BlockEntityRenderDispatcher.INSTANCE}) {
+            if (dispatcher == null) {
+                continue;
+            }
+            for (Object renderer : Fields.findInCollectionsOf(dispatcher, GameClasses::isMadeFromGame)) {
+                List<Object> parts = new ArrayList<>(List.of(renderer));
+                parts.addAll(Fields.findBelow(renderer, PARTS_DEPTH, isOwn));
+                for (Object layer : Fields.findInCollectionsOf(renderer, GameClasses::isMadeFromGame)) {
+                    parts.add(layer);
+                    parts.addAll(Fields.findBelow(layer, PARTS_DEPTH, isOwn));
+                }
+                parts.stream().filter(seen::add).forEach(found::add);
+            }
+        }
+    }
+
+    private static boolean isMadeFromGame(Class<?> type) {
+        for (Class<?> at = type; at != null; at = at.getSuperclass()) {
+            if (GameNames.isGame(at.getName())) {
+                return !isWorldRoot(type);
+            }
+        }
+        return false;
     }
 
     private static void sortAsMade(Minecraft client, List<Object> found) {

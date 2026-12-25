@@ -37,6 +37,11 @@ public final class BackArrow extends Part {
     }
 
     @Override
+    protected boolean isStop() {
+        return true;
+    }
+
+    @Override
     protected boolean onClick(double px, double py, int button) {
         if (button == 0) {
             Clicks.play();

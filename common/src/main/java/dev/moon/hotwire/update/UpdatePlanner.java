@@ -127,6 +127,8 @@ public final class UpdatePlanner {
                 case UpdateBlocker.EntrypointAdded entrypoint -> entrypoint.replaces() ? null
                         : new UpdateNotice.EntrypointRuns(entrypoint.key(), entrypoint.value());
                 case UpdateBlocker.AccessWidenerChanged widener -> new UpdateNotice.WidenerOpens();
+                // Only the player picks an older version, and its classes go in like those of any other.
+                case UpdateBlocker.Downgrade older -> new UpdateNotice.GoesBack(older.running(), older.incoming());
                 default -> null;
             };
             if (note == null) {

@@ -43,6 +43,15 @@ final class JarRequests {
         this.storeJars = storeJars;
     }
 
+    // A friend's profile brings many mods one after the other, and says at its end what came of them all.
+    private void tell(String text, boolean bad, boolean quiet) {
+        if (quiet && this.engine.isImporting()) {
+            LOGGER.info("[Hotwire] for the shared profile: {}", text);
+        } else {
+            this.engine.showMessage(text, bad);
+        }
+    }
+
     void pick(String ask, boolean update) {
         this.engine.showMessage(ask, false);
         this.engine.units.chooseJar(jar -> {
@@ -87,7 +96,7 @@ final class JarRequests {
                 }
             }, queued -> {
                 boolean ok = queued instanceof ModAdder.Result.Queued;
-                this.engine.showMessage(ModAdder.describe(queued), !ok);
+                this.tell(ModAdder.describe(queued), !ok, quiet);
                 if (ok) {
                     this.storeJars.markQueued(jar, this.engine.getPendingChanges());
                 }
@@ -183,12 +192,12 @@ final class JarRequests {
                             added.name(), Lang.get("hotwire.add.finishes_at_join")));
                 }
             } else {
-                this.engine.showMessage(switch (result) {
+                this.tell(switch (result) {
                     case ModAdder.Result.Added added -> Lang.get("hotwire.add.is_in", added.name()) + copied;
                     case ModAdder.Result.Queued queued -> queued.message();
                     case ModAdder.Result.Refused refused -> refused.reason();
                     case ModAdder.Result.Failed failed -> failed.reason();
-                }, !(result instanceof ModAdder.Result.Added));
+                }, !(result instanceof ModAdder.Result.Added), quiet);
                 if (result instanceof ModAdder.Result.Failed failed && FailureReports.isUnplanned(failed.cause())) {
                     FailureReports.report(this.engine, Lang.get("hotwire.report.file.add_failed"), failed.reason(),
                             quiet);
@@ -271,12 +280,16 @@ final class JarRequests {
             this.engine.refreshScreen();
             return;
         }
+        Path before = this.engine.findJarLeftFor(jar);
         this.tasks.submit("update", () -> parts.updates().update(jar, method), result -> {
             this.engine.showMessage(UpdateSupport.describe(result), !(result instanceof ModUpdater.Result.Updated
                     || result instanceof ModUpdater.Result.Queued));
             this.storeJars.dropOffer(result);
             if (result instanceof ModUpdater.Result.Updated || result instanceof ModUpdater.Result.Queued) {
                 this.storeJars.markInstalled(jar);
+                if (before != null) {
+                    this.engine.stopOffering(before, jar);
+                }
             }
             this.engine.refreshScreen();
             this.storeJars.offerNext();

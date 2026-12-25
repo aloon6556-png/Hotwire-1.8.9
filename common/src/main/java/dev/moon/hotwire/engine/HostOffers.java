@@ -5,7 +5,6 @@ import dev.moon.hotwire.api.Reason;
 import dev.moon.hotwire.api.SwitchResult;
 import dev.moon.hotwire.seam.Games;
 import dev.moon.hotwire.seam.SharedChange;
-import dev.moon.hotwire.switching.CallerBlocks;
 import dev.moon.hotwire.ui.Lang;
 import dev.moon.hotwire.ui.ModScreen;
 import dev.moon.hotwire.ui.notices.Notice;
@@ -86,7 +85,7 @@ final class HostOffers {
             return;
         }
 
-        EngineApi.onGame(ApiChanges.plan(request, new CallerBlocks.Callers(List.of(), true)).thenApply(
+        EngineApi.onGame(ApiChanges.plan(request, ApiChanges.PLAYER).thenApply(
                 plan -> Map.entry(plan, !plan.canApply() || ApiChanges.findAddedIds(plan).containsAll(adds))))
                 .thenCompose(planned -> {
                     if (planned.getValue() && (adds.isEmpty() || !planned.getKey().canApply())) {

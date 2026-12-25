@@ -62,8 +62,9 @@ public final class ReportPage {
                 this.sessionBlock).gap(10).width(WIDE);
         this.refreshSession();
 
-        this.part = Kit.column(Kit.space(), Kit.row(Kit.space(), block, Kit.space()), Kit.space().grow(2))
-                .pad(12, 10);
+        // As tall as it needs, and only a window too small for it makes it scroll.
+        this.part = Kit.column(Kit.space(), Kit.scroll(Kit.row(Kit.space(), block, Kit.space())).runOn().grow(0),
+                Kit.space().grow(2)).pad(12, 10);
     }
 
     public void show(String title, String where, String warning) {

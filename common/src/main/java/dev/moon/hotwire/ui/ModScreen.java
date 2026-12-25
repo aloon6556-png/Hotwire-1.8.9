@@ -1,5 +1,6 @@
 package dev.moon.hotwire.ui;
 
+import dev.moon.hotwire.config.Hotkeys;
 import dev.moon.hotwire.config.ProfileStore;
 import dev.moon.hotwire.config.SettingOption;
 import dev.moon.hotwire.config.SettingsSection;
@@ -29,15 +30,20 @@ import dev.moon.hotwire.ui.panels.ChoicesPanel;
 import dev.moon.hotwire.ui.panels.ClosePanel;
 import dev.moon.hotwire.ui.panels.CrashPanel;
 import dev.moon.hotwire.ui.panels.DeletePanel;
+import dev.moon.hotwire.ui.panels.DoubledPanel;
 import dev.moon.hotwire.ui.panels.DownloadsWarningPanel;
 import dev.moon.hotwire.ui.panels.FindBrokenPanel;
 import dev.moon.hotwire.ui.panels.FirstOpenPanel;
+import dev.moon.hotwire.ui.panels.FpsPanel;
 import dev.moon.hotwire.ui.panels.HostPanel;
+import dev.moon.hotwire.ui.panels.HotkeyPanel;
+import dev.moon.hotwire.ui.panels.ImportPanel;
 import dev.moon.hotwire.ui.panels.PrivacyPolicyPanel;
 import dev.moon.hotwire.ui.panels.ProfilesPanel;
 import dev.moon.hotwire.ui.panels.ReopenPanel;
 import dev.moon.hotwire.ui.panels.SelfUpdatePanel;
 import dev.moon.hotwire.ui.panels.SendProblemsPanel;
+import dev.moon.hotwire.ui.panels.SharePanel;
 import dev.moon.hotwire.ui.panels.SpotlightPanel;
 import dev.moon.hotwire.ui.panels.SurePanel;
 import dev.moon.hotwire.ui.panels.TourPanel;
@@ -50,6 +56,8 @@ import dev.moon.hotwire.ui.widgets.Element;
 import dev.moon.hotwire.ui.widgets.Entrance;
 import dev.moon.hotwire.ui.widgets.Kit;
 import dev.moon.hotwire.ui.widgets.Line;
+import dev.moon.hotwire.ui.widgets.NavSign;
+import dev.moon.hotwire.ui.widgets.Overlay;
 import dev.moon.hotwire.ui.widgets.Palette;
 import dev.moon.hotwire.ui.widgets.Part;
 import dev.moon.hotwire.ui.widgets.Push;
@@ -57,6 +65,7 @@ import dev.moon.hotwire.ui.widgets.Scroll;
 import dev.moon.hotwire.ui.widgets.Shapes;
 import dev.moon.hotwire.ui.widgets.StoreIcons;
 import dev.moon.hotwire.ui.widgets.Tabs;
+import dev.moon.hotwire.ui.widgets.TextField;
 import dev.moon.hotwire.update.PendingChange;
 import dev.moon.hotwire.update.UpdateMethod;
 import dev.moon.hotwire.update.UpdateOffer;
@@ -64,6 +73,7 @@ import dev.moon.hotwire.update.UrgentUpdate;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -89,6 +99,15 @@ public final class ModScreen implements JarHost {
     static final int ABOUT = 8;
     private static final int TABS = ABOUT + 1;
 
+    /** The room of the arrows and the close sign over the tabs. */
+    private static final int SIGNS_TALL = 21;
+
+    /** A page the player was on. The updates are a page of the store that belongs to the mods. */
+    record Spot(int tab, boolean updates) {
+    }
+
+    private final PageTrail<Spot> trail = new PageTrail<>(new Spot(MODS, false));
+
     private static final String[] TAB_NAMES = {"hotwire.screen.search", "hotwire.screen.mods", "hotwire.screen.store",
         "hotwire.screen.history_short", "hotwire.screen.switch_cache_short", "hotwire.screen.players_short",
         "hotwire.screen.report_short", "hotwire.screen.advanced_short", "hotwire.screen.about_short"};
@@ -99,7 +118,7 @@ public final class ModScreen implements JarHost {
     private final Root root = new Root();
     final ModsPage mods;
     private final PendingPage pending;
-    final Tabs rail = Kit.tabs(Tabs.Look.RAIL, this::pickRail);
+    final Tabs rail = Kit.tabs(Tabs.Look.RAIL, this::pickRail).headRoom(SIGNS_TALL);
     private final Deck deck;
     private final Part tree;
     private float backdropShown = 1;
@@ -116,6 +135,11 @@ public final class ModScreen implements JarHost {
     private final AlsoOffPanel alsoOffPanel;
     private final SurePanel surePanel;
     private final DeletePanel deletePanel;
+    private final DoubledPanel doubledPanel;
+    private final HotkeyPanel hotkeyPanel;
+    private final SharePanel sharePanel;
+    private final ImportPanel importPanel;
+    private final FpsPanel fpsPanel;
     private final CrashPanel crashPanel;
     private final ProfilesPanel profilesPanel;
     private final CarriedPanel carriedPanel;
@@ -154,7 +178,7 @@ public final class ModScreen implements JarHost {
     private int undoRun = -1;
     private int historyRun = -1;
 
-    private int resumeTab = -1;
+    private @Nullable Spot resume;
     private int width;
     private int height;
 
@@ -199,11 +223,21 @@ public final class ModScreen implements JarHost {
             this.game.cancelReopen();
         });
         this.alsoOffPanel = new AlsoOffPanel(game::turnOff, this::callOff, game.getProgress(), game::findIcon);
-        this.surePanel = new SurePanel(ids -> {
-            this.closePanels();
-            this.game.turnOn(ids);
-        }, this::callOff);
+        this.surePanel = new SurePanel(this::closePanels, this::callOff);
         this.profilesPanel = new ProfilesPanel(profiles, this.mods, game::findJoinedAddress, this::closePanels);
+        this.hotkeyPanel = new HotkeyPanel(profiles.getHotkeys(), target -> target.isProfile() ? target.name()
+                : this.mods.nameOf(target.name()), () -> {
+            this.mods.refilter();
+            this.profilesPanel.refresh();
+        });
+        this.sharePanel = new SharePanel(game::shareProfile);
+        this.importPanel = new ImportPanel(this, game, name -> {
+            this.closePanels();
+            this.mods.profiles.apply(name);
+        }, () -> {
+            this.mods.refilter();
+            this.profilesPanel.refresh();
+        });
         this.carriedPanel = new CarriedPanel(ids -> {
             this.closePanels();
             this.turnOffAsking(ids);
@@ -217,7 +251,15 @@ public final class ModScreen implements JarHost {
         }, game.getCatalog()::name, game::findIcon);
         this.tour = new TourPanel(game::markTourSeen);
         this.downloadsWarning = new DownloadsWarningPanel(game::markDownloadsWarned, this::closePanels);
-        this.deletePanel = new DeletePanel(game::deleteMod, this::closePanels);
+        this.deletePanel = new DeletePanel(ids -> {
+            game.removeMods(ids);
+            this.mods.unpickAll();
+        }, this::closePanels, game.getCatalog()::name, game::findIcon);
+
+        this.doubledPanel = new DoubledPanel(game::findDoubledMods, jar -> {
+            this.closePanels();
+            this.updatePanel.read(jar, game.dryRunUpdate(jar), false, UpdatePanel.Reason.OTHER_COPY);
+        }, game::removeDouble, this::closePanels, game::findIcon);
 
         this.crashPanel = new CrashPanel(game::findIcon, id -> game.getCatalog().isOn(id), caught -> {
             this.closePanels();
@@ -250,6 +292,7 @@ public final class ModScreen implements JarHost {
         this.selfUpdate = new SelfUpdatePanel(game::updateHotwireAtNextStart, this::closePanels,
                 game::closeGame);
         this.findBroken = new FindBrokenPanel(this, game);
+        this.fpsPanel = new FpsPanel(game);
         this.settings = new SettingsPage(this::chooseSetting, link -> {
             if (link.equals(SettingsPage.PRIVACY)) {
                 this.policy.present();
@@ -264,10 +307,15 @@ public final class ModScreen implements JarHost {
         this.deck = Kit.deck(this.mods.part, this.pending.part, this.report.part, this.settings.part,
                 this.cache.part, this.storeArea, this.players.part,
                 new AboutPage(game.getHotwireVersion(), game::openLink).part);
-        this.tree = Kit.row(this.rail, this.deck).cross(Line.Cross.STRETCH);
+        Line signs = Kit.row(Kit.space(), new NavSign(NavSign.Kind.BACK, () -> this.canWalk(true),
+                () -> this.walk(true)), new NavSign(NavSign.Kind.FORWARD, () -> this.canWalk(false),
+                () -> this.walk(false)), new NavSign(NavSign.Kind.CLOSE, () -> !this.root.isModalOpen(), this::leave),
+                Kit.space()).pad(0, 3);
+        this.tree = Kit.row(new Overlay(this.rail, signs).onTop(), this.deck).cross(Line.Cross.STRETCH);
 
         this.root.getBase().add(this.tree);
-        this.message.riseFromBottom(26, () -> this.rail.getWidth());
+        this.message.riseFromBottom(() -> 26 + (this.deck.getAt() == 0 ? this.mods.findOutlookRoom() : 0),
+                () -> this.rail.getWidth());
         this.root.getBase().add(this.message);
 
         this.panels = List.of(this.findBroken, this.addPanel, this.updatePanel, this.progress,
@@ -275,7 +323,9 @@ public final class ModScreen implements JarHost {
                 this.choices, this.sendProblems, this.policy,
                 this.tour,
                 this.selfUpdate, this.profilesPanel, this.hostPanel, this.downloadsWarning, this.deletePanel,
-                this.crashPanel, this.spotlight);
+                this.doubledPanel, this.crashPanel, this.hotkeyPanel, this.sharePanel, this.importPanel,
+                this.fpsPanel,
+                this.spotlight);
         this.panels.forEach(this.root.getModal()::add);
         this.root.getModal().add(this.closePanel);
         this.root.getModal().add(this.updateSummary);
@@ -283,6 +333,8 @@ public final class ModScreen implements JarHost {
         this.showNewerHotwire();
         this.offerHostChanges();
         this.findBroken.resume();
+        this.importPanel.resume();
+        this.fpsPanel.resume();
         this.root.focus(this.mods.search);
         this.pendingCount = game.getPendingChanges().size();
     }
@@ -332,6 +384,61 @@ public final class ModScreen implements JarHost {
         }
     }
 
+    private Spot findSpot() {
+        return new Spot(this.rail.getChosen(), this.deck.getAt() == 5 && this.storeArea.getAt() == 1);
+    }
+
+    private void go(Spot spot) {
+        if (spot.updates()) {
+            this.openUpdates();
+        } else if (spot.tab() == STORE && this.store != null) {
+            this.storeArea.turnTo(0);
+            this.turnTo(STORE, 5);
+        } else {
+            this.pickRail(spot.tab());
+        }
+    }
+
+    private boolean isDetailOpen() {
+        StorePage shop = this.findShownStore();
+        return shop != null ? shop.detail.isOpen() : this.deck.getAt() == 0 && this.mods.isDetailOpen();
+    }
+
+    private boolean canWalk(boolean back) {
+        return this.isIdle() && (this.trail.canWalk(back) || (back && this.isDetailOpen()));
+    }
+
+    /** A page back or forward. What lies open over a page goes first, as with the back key of a phone. */
+    public void walk(boolean back) {
+        if (!this.canWalk(back)) {
+            return;
+        }
+        if (back && this.isDetailOpen()) {
+            this.closeStorePage();
+            this.mods.closeDetails();
+            return;
+        }
+        Spot next = this.trail.walk(back);
+        if (next != null) {
+            this.go(next);
+        }
+    }
+
+    /** Ctrl+K searches over everything, as it does in most menus. */
+    public boolean pressShortcut(int key, int modifiers) {
+        if (!TextField.isShortcut('K', key, modifiers) || !this.isIdle()) {
+            return false;
+        }
+        this.mods.popup.dismiss();
+        this.spotlight.present();
+        return true;
+    }
+
+    /** The store, where mods are added. */
+    public void openStore() {
+        this.pickRail(STORE);
+    }
+
     private List<SpotlightPanel.Hit> findEverything() {
         List<SpotlightPanel.Hit> all = new ArrayList<>();
         String page = Lang.get("hotwire.spotlight.page");
@@ -375,7 +482,7 @@ public final class ModScreen implements JarHost {
     }
 
     private void turnTo(int tab, int page) {
-        this.resumeTab = -1;
+        this.resume = null;
         if (tab == REPORT) {
             this.report.refreshSession();
         }
@@ -390,9 +497,19 @@ public final class ModScreen implements JarHost {
             this.settings.dropFound();
         }
         this.deck.turnTo(page, down);
+        this.root.focus(this.findSearchOf(tab, page));
+        this.trail.visit(this.findSpot());
+    }
+
+    // What is typed goes to the search field of the page, and nowhere on a page that has none.
+    private @Nullable TextField findSearchOf(int tab, int page) {
         StorePage shop = this.store;
-        this.root.focus(tab == SETTINGS ? this.settings.search
-                : tab == STORE && shop != null ? shop.search : this.mods.search);
+        return switch (page) {
+            case 0 -> this.mods.search;
+            case 3 -> this.settings.search;
+            case 5 -> tab == STORE && shop != null ? shop.search : null;
+            default -> null;
+        };
     }
 
     @SuppressWarnings("ReferenceEquality")
@@ -412,6 +529,7 @@ public final class ModScreen implements JarHost {
             if (this.storeResume > 0) {
                 shop.resumeAt(this.storeResume);
             }
+            shop.search.selectAll();
             this.store = shop;
             this.storeSlot.clear().with(shop.part);
             this.root.getModal().add(shop.few).setBounds(0, 0, this.width, this.height);
@@ -501,10 +619,10 @@ public final class ModScreen implements JarHost {
     }
 
     public void drawFrame(Canvas canvas, long nowNanos, double mouseX, double mouseY) {
-        if (this.resumeTab >= 0) {
-            int tab = this.resumeTab;
-            this.resumeTab = -1;
-            this.pickRail(tab);
+        Spot last = this.resume;
+        if (last != null) {
+            this.resume = null;
+            this.go(last);
         }
         if (this.undoRun >= 0 && this.game.getProgress().snapshot().run() != this.undoRun) {
             this.undoRun = -1;
@@ -523,6 +641,9 @@ public final class ModScreen implements JarHost {
             this.spotlight.dismiss();
         }
         Scroll.notePage(this.deck.getX(), this.deck.getX() + this.deck.getWidth());
+        if (this.isIdle()) {
+            this.game.offerWaitingJar();
+        }
         this.mods.refresh(nowNanos);
         this.updates.refresh(nowNanos, this.deck.getAt() == 5 && this.storeArea.getAt() == 1);
         if (this.deck.getAt() == 4) {
@@ -616,11 +737,10 @@ public final class ModScreen implements JarHost {
         this.message.show(text, bad, hint);
     }
 
-    public void showSwitched(String text, String hint, boolean off, List<String> switched) {
+    public void showSwitched(String text, String hint, List<String> off, List<String> on) {
         int run = this.game.getProgress().snapshot().run();
         this.undoRun = run;
-        LastSwitch.note(off, switched, run, text);
-        LastSwitch.Entry made = new LastSwitch.Entry(off, switched, run, text);
+        LastSwitch.Entry made = LastSwitch.note(off, on, run, text);
         this.message.show(text, false, hint, new Notice.Action(Lang.get("hotwire.notice.undo"),
                 () -> this.revert(made)));
         this.refreshHistory();
@@ -630,10 +750,12 @@ public final class ModScreen implements JarHost {
         if (this.game.getProgress().snapshot().run() != made.run() || !this.isIdle()) {
             return;
         }
-        if (made.off()) {
-            this.game.turnOn(made.ids());
+        if (made.on().isEmpty()) {
+            this.game.turnOn(made.off());
+        } else if (made.off().isEmpty()) {
+            this.game.turnOff(made.on());
         } else {
-            this.game.turnOff(made.ids());
+            this.game.switchBoth(made.on(), made.off());
         }
     }
 
@@ -684,6 +806,43 @@ public final class ModScreen implements JarHost {
         this.showOffers();
         this.mods.onSwitched();
         this.findBroken.onSwitched();
+        this.doubledPanel.refresh();
+        this.fpsPanel.onSwitched();
+        // A folder is picked long after the click that asked for one.
+        if (this.rail.getChosen() == SETTINGS) {
+            this.settings.set(this.game.getSettingsSections());
+        }
+    }
+
+    public void openDoubled() {
+        if (this.isIdle()) {
+            this.doubledPanel.present();
+        }
+    }
+
+    public void askHotkey(Hotkeys.Target target) {
+        this.hotkeyPanel.present(target);
+    }
+
+    public void shareProfile(String name) {
+        this.sharePanel.present(name);
+    }
+
+    public boolean isImportWatched() {
+        return this.importPanel.open();
+    }
+
+    public void importProfile() {
+        this.importPanel.present();
+    }
+
+    public void goBack(EarlierVersion earlier) {
+        if (this.isIdle()) {
+            this.updatePanel.read(earlier.jar(), this.game.dryRunUpdate(earlier.jar()), false,
+                    UpdatePanel.Reason.GO_BACK);
+        } else {
+            this.showMessage(Lang.get("hotwire.screen.still_switching"), false);
+        }
     }
 
     public void openFindBroken() {
@@ -696,9 +855,21 @@ public final class ModScreen implements JarHost {
         }
     }
 
-    public void confirmDelete(String id, String name) {
+    /** The FPS test of these mods or, without any, of all of them. */
+    public void openFpsTest(Collection<String> picked) {
         if (this.isIdle()) {
-            this.deletePanel.present(id, name);
+            this.fpsPanel.present(picked);
+        }
+    }
+
+    public void confirmRemoval(List<String> ids) {
+        if (!this.isIdle()) {
+            this.showMessage(Lang.get("hotwire.screen.still_switching"), false);
+            return;
+        }
+        RemovalPlan plan = this.game.planRemoval(ids);
+        if (!plan.asked().isEmpty()) {
+            this.deletePanel.present(plan);
         }
     }
 
@@ -838,7 +1009,7 @@ public final class ModScreen implements JarHost {
         this.turnTo(SETTINGS, 3);
     }
 
-    public record Place(int tab, float scrolled, String search, Map<Integer, Float> pages) {
+    public record Place(Spot spot, float scrolled, String search, Map<Integer, Float> pages) {
     }
 
     public Place findPlace() {
@@ -848,7 +1019,7 @@ public final class ModScreen implements JarHost {
         pages.put(SETTINGS, this.settings.getScrolled());
         StorePage shop = this.store;
         pages.put(STORE, shop != null ? shop.getScrolled() : this.storeResume);
-        return new Place(this.rail.getChosen(), this.mods.getScrolled(), this.mods.findTyped(), Map.copyOf(pages));
+        return new Place(this.findSpot(), this.mods.getScrolled(), this.mods.findTyped(), Map.copyOf(pages));
     }
 
     public void resumeFrom(Place last) {
@@ -858,8 +1029,9 @@ public final class ModScreen implements JarHost {
         this.cache.resumeAt(last.pages().getOrDefault(CACHE, 0f));
         this.settings.resumeAt(last.pages().getOrDefault(SETTINGS, 0f));
         this.storeResume = last.pages().getOrDefault(STORE, 0f);
-        if (last.tab() != MODS && last.tab() != SEARCH && last.tab() != PLAYERS) {
-            this.resumeTab = last.tab();
+        int tab = last.spot().tab();
+        if (last.spot().updates() || (tab != MODS && tab != SEARCH && tab != PLAYERS)) {
+            this.resume = last.spot();
         }
     }
 
@@ -893,7 +1065,7 @@ public final class ModScreen implements JarHost {
         }
         List<UpdateOffer> shown = this.foundOffers.stream().filter(offer -> !queued.contains(offer.id())).toList();
         this.updates.setOffers(shown, this.offersChecked);
-        this.mods.setUpdates(shown);
+        this.mods.setUpdates(shown, this.offersChecked);
         this.rail.setCount(MODS, shown.size());
     }
 
@@ -947,15 +1119,23 @@ public final class ModScreen implements JarHost {
     }
 
     public void turnOnAsking(List<String> ids) {
+        this.askAboutOn(ids, () -> this.game.turnOn(ids));
+    }
+
+    public void switchBothAsking(List<String> off, List<String> on) {
+        this.askAboutOn(on, () -> this.game.switchBoth(off, on));
+    }
+
+    private void askAboutOn(List<String> ids, Runnable then) {
         String crashed = this.game.findCrashedOnWarning(ids);
         String warning = this.game.findOnWarning(ids);
         if (!crashed.isEmpty()) {
-            this.surePanel.present(ids, Lang.get("hotwire.on.crashed.title"),
-                    warning.isEmpty() ? crashed : crashed + " " + warning, Lang.get("hotwire.on.crashed.ask"));
+            this.surePanel.present(Lang.get("hotwire.on.crashed.title"),
+                    warning.isEmpty() ? crashed : crashed + " " + warning, Lang.get("hotwire.on.crashed.ask"), then);
         } else if (warning.isEmpty()) {
-            this.game.turnOn(ids);
+            then.run();
         } else {
-            this.surePanel.present(ids, Lang.get("hotwire.on.sure.title"), warning, Lang.get("hotwire.on.sure"));
+            this.surePanel.present(Lang.get("hotwire.on.sure.title"), warning, Lang.get("hotwire.on.sure"), then);
         }
     }
 
@@ -1009,7 +1189,8 @@ public final class ModScreen implements JarHost {
     void closePanels() {
         this.panels.stream().filter(panel -> panel != this.progress && panel != this.firstOpen
                 && panel != this.choices && panel != this.sendProblems && panel != this.policy
-                && panel != this.tour && panel != this.findBroken)
+                && panel != this.tour && panel != this.findBroken && panel != this.fpsPanel
+                && (panel != this.importPanel || !this.importPanel.isUnderWay() || !panel.open()))
                 .forEach(Element::dismiss);
     }
 }

@@ -412,6 +412,23 @@ public final class UpdateCheck {
         ignoredUpdates = ignored;
     }
 
+    /** The ignored updates once a player went back from one jar of a mod to another; one request to Modrinth. */
+    public List<String> ignoreLeft(List<String> ignored, String left, String taken) throws IOException {
+        Map<String, ModrinthClient.Version> known = this.client.findByHashes(Map.of("left", left, "taken", taken));
+        ModrinthClient.Version before = known.get("left");
+        ModrinthClient.Version now = known.get("taken");
+        List<String> changed = new ArrayList<>(ignored);
+        if (now != null) {
+            changed.remove(now.projectId() + "@" + now.id());
+        }
+        if (before != null && (now == null || before.published().compareTo(now.published()) > 0)) {
+            String entry = before.projectId() + "@" + before.id();
+            changed.remove(entry);
+            changed.add(entry);
+        }
+        return changed;
+    }
+
     private List<UpdateOffer> holdNamed(List<UpdateOffer> offers, Map<String, String> hashByName) {
         if (offers.isEmpty()) {
             return offers;

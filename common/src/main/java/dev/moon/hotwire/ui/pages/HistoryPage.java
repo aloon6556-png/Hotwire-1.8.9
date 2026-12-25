@@ -72,7 +72,8 @@ public final class HistoryPage {
         Line words = Kit.column(Kit.text(notice.title(), notice.kind() == Notice.Kind.DONE
                 || notice.kind() == Notice.Kind.ON ? Palette.TEXT : ink).wrap()).gap(3);
         if (!notice.detail().isBlank()) {
-            words.with(Kit.dim(notice.detail()).wrap());
+            // The stars tell the card what to color.
+            words.with(Kit.dim(notice.detail().replace("*", "")).wrap());
         }
         words.grow(1);
         this.list.with(Kit.row(Kit.text(AT.format(Instant.ofEpochMilli(told.atMillis()).atZone(this.zone)),

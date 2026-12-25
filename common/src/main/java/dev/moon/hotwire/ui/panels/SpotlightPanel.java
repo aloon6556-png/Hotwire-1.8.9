@@ -30,13 +30,14 @@ public final class SpotlightPanel extends Sheet {
     private final TextField field;
     private final Line list = Kit.column().cross(Line.Cross.STRETCH);
     private List<Hit> found = List.of();
+    private int chosen;
 
     @SuppressWarnings("this-escape")
     public SpotlightPanel(Supplier<List<Hit>> everything) {
         super(300, null);
         this.everything = everything;
-        this.field = new TextField(Lang.get("hotwire.spotlight.hint"), typed -> this.fill(), this::openFirst,
-                this::dismiss);
+        this.field = new TextField(Lang.get("hotwire.spotlight.hint", TextField.nameShortcut('K')),
+                typed -> this.fill(), this::openChosen, this::dismiss);
 
         this.compact();
         this.body.gap(4).cross(Line.Cross.STRETCH).with(Kit.fit(this.field).height(Push.HEIGHT), this.list);
@@ -56,19 +57,31 @@ public final class SpotlightPanel extends Sheet {
                 .filter(hit -> hit.name().toLowerCase(Locale.ROOT).contains(sought))
                 .sorted(Comparator.comparingInt(hit -> hit.name().toLowerCase(Locale.ROOT).startsWith(sought) ? 0 : 1))
                 .limit(MOST).toList();
+        this.chosen = 0;
         this.list.clear();
         for (int at = 0; at < this.found.size(); at++) {
-            this.list.with(new Result(this.found.get(at), at == 0));
+            this.list.with(new Result(this.found.get(at), at));
         }
         if (this.found.isEmpty()) {
             this.list.with(Kit.dim(Lang.get("hotwire.list.no_match", this.field.getText())));
         }
     }
 
-    private void openFirst() {
+    private void openChosen() {
         if (!this.found.isEmpty()) {
-            this.go(this.found.getFirst());
+            this.go(this.found.get(this.chosen));
         }
+    }
+
+    @Override
+    public boolean onKey(int key, int modifiers) {
+        int found = this.found.size();
+        if (TextField.isShortcut('K', key, modifiers)) {
+            this.dismiss();
+        } else if (found > 0 && (key == TextField.DOWN || key == TextField.UP)) {
+            this.chosen = Math.floorMod(this.chosen + (key == TextField.DOWN ? 1 : -1), found);
+        }
+        return super.onKey(key, modifiers);
     }
 
     private void go(Hit hit) {
@@ -78,12 +91,12 @@ public final class SpotlightPanel extends Sheet {
 
     private final class Result extends Part {
         private final Hit hit;
-        private final boolean first;
+        private final int at;
         private final EasedValue hover = EasedValue.ofSpeed(15);
 
-        Result(Hit hit, boolean first) {
+        Result(Hit hit, int at) {
             this.hit = hit;
-            this.first = first;
+            this.at = at;
             this.press((button, modifiers) -> {
                 if (button == 0) {
                     SpotlightPanel.this.go(hit);
@@ -108,7 +121,7 @@ public final class SpotlightPanel extends Sheet {
             int x = this.getX();
             int y = this.getY();
             int right = x + this.getWidth();
-            float lit = Math.max(this.hover.getValue(), this.first ? 0.5f : 0);
+            float lit = Math.max(this.hover.getValue(), this.at == SpotlightPanel.this.chosen ? 0.5f : 0);
             canvas.fill(x, y, right, y + ROW, Colors.fade(Palette.HAIRLINE, alpha * lit));
             canvas.fill(x, y, x + 2, y + ROW, Colors.fade(Palette.ACCENT, alpha * lit));
             int iconY = y + (ROW - ICON) / 2;

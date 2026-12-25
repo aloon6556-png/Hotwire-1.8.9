@@ -66,11 +66,21 @@ public final class Rows<T> extends Part {
     private boolean pointing = true;
     private @Nullable Under under;
 
-    private @Nullable Part head;
-    private BooleanSupplier headWanted = () -> false;
-    private final EasedValue headIn = EasedValue.ofSpeed(14);
-    private final EasedValue headHot = EasedValue.ofSpeed(16);
-    private int headPlacedY = UNPLACED;
+    private final List<Head> heads = new ArrayList<>();
+
+    private static final class Head {
+        private final Part part;
+        private final BooleanSupplier wanted;
+        private final EasedValue in = EasedValue.ofSpeed(14);
+        private final EasedValue hot = EasedValue.ofSpeed(16);
+        private int placedY = UNPLACED;
+
+        Head(Part part, BooleanSupplier wanted) {
+            this.part = part;
+            this.wanted = wanted;
+            this.in.snap(wanted.getAsBoolean() ? 1 : 0);
+        }
+    }
 
     public interface Under {
         void paint(Canvas canvas, float alpha, float scrolled);
@@ -126,18 +136,23 @@ public final class Rows<T> extends Part {
     }
 
     public Rows<T> head(Part part, BooleanSupplier wanted) {
-        if (this.head != null) {
-            this.remove(this.head);
-        }
-        this.head = this.add(makeStill(part));
-        this.headPlacedY = UNPLACED;
-        this.headWanted = wanted;
-        this.headIn.snap(wanted.getAsBoolean() ? 1 : 0);
+        this.heads.forEach(head -> this.remove(head.part));
+        this.heads.clear();
+        return this.alsoHead(part, wanted);
+    }
+
+    /** One more row that stands above the list, below the ones given before. */
+    public Rows<T> alsoHead(Part part, BooleanSupplier wanted) {
+        this.heads.add(new Head(this.add(makeStill(part)), wanted));
         return this;
     }
 
     private float findHeadRoom() {
-        return this.head == null ? 0 : this.headIn.getValue() * this.pitch;
+        float room = 0;
+        for (Head head : this.heads) {
+            room += head.in.getValue() * this.pitch;
+        }
+        return room;
     }
 
     public void setRowClock(float seconds) {
@@ -262,7 +277,7 @@ public final class Rows<T> extends Part {
     @Override
     protected void place(Canvas canvas) {
         this.entries.forEach(entry -> entry.placedY = UNPLACED);
-        this.headPlacedY = UNPLACED;
+        this.heads.forEach(head -> head.placedY = UNPLACED);
         this.glide.limit(this.findMost());
     }
 
@@ -289,14 +304,13 @@ public final class Rows<T> extends Part {
         this.cut.step(dt);
 
         Starfield.drift(was - this.scroll.getValue());
-        Part top = this.head;
-        if (top != null) {
-            this.headIn.to(this.headWanted.getAsBoolean() ? 1 : 0);
-            this.headIn.step(dt);
-            this.headHot.to(top.isHovered() ? 1 : 0);
-            this.headHot.step(dt);
-            if (top.isVisible()) {
-                top.step(dt);
+        for (Head head : this.heads) {
+            head.in.to(head.wanted.getAsBoolean() ? 1 : 0);
+            head.in.step(dt);
+            head.hot.to(head.part.isHovered() ? 1 : 0);
+            head.hot.step(dt);
+            if (head.part.isVisible()) {
+                head.part.step(dt);
             }
         }
         boolean left = false;
@@ -339,36 +353,41 @@ public final class Rows<T> extends Part {
         }
         Entry<T> under = null;
         int row = 0;
-        float headRoom = this.findHeadRoom();
-        Part first = this.head;
-        boolean headUnder = false;
-        if (first != null) {
-            float exact = y - this.scroll.getValue() - (1 - this.headIn.getValue()) * this.pitch;
+        float headRoom = 0;
+        Part headUnder = null;
+        for (Head head : this.heads) {
+            Part first = head.part;
+            float exact = y + headRoom - this.scroll.getValue() - (1 - head.in.getValue()) * this.pitch;
+            headRoom += head.in.getValue() * this.pitch;
             int at = Math.round(exact);
-            boolean seen = this.headIn.getValue() > 0.01f && at < bottom && at + this.tall > top;
+            boolean seen = head.in.getValue() > 0.01f && at < bottom && at + this.tall > top;
             first.setVisible(seen);
-            if (seen) {
-                float in = this.rowClock < 0 ? 1 : Entrance.ease(this.rowClock / Entrance.ROW_IN);
-                float shown = this.headIn.getValue() * in;
-                float lift = (this.rowClock >= 0 ? (1 - in) * ROW_RISE : 0) + exact - at;
-                first.setAlpha(shown);
-                first.setLift(lift);
-                canvas.pushShift(first.getWobbleX(), lift + first.getWobbleY());
-
-                if (Palette.textured) {
-                    Palette.card(canvas, x, at, x + width, at + this.tall, this.headHot.getValue(),
-                            first.getHeldGlow(), alpha * shown);
-                }
-                canvas.popShift();
-                headUnder = this.isHovered() && this.getPointerY() >= at && this.getPointerY() < at + this.pitch
-                        && this.getPointerX() < x + width;
-                if (this.headPlacedY != at) {
-                    this.headPlacedY = at;
-                    first.measure(canvas, width);
-                    first.lay(canvas, x, at, width, this.tall);
-                }
+            if (!seen) {
+                continue;
             }
+            float in = this.rowClock < 0 ? 1 : Entrance.ease((this.rowClock - row * Entrance.ROW_GAP)
+                    / Entrance.ROW_IN);
             row++;
+            float shown = head.in.getValue() * in;
+            float lift = (this.rowClock >= 0 ? (1 - in) * ROW_RISE : 0) + exact - at;
+            first.setAlpha(shown);
+            first.setLift(lift);
+            canvas.pushShift(first.getWobbleX(), lift + first.getWobbleY());
+
+            if (Palette.textured) {
+                Palette.card(canvas, x, at, x + width, at + this.tall, head.hot.getValue(), first.getHeldGlow(),
+                        alpha * shown);
+            }
+            canvas.popShift();
+            if (this.isHovered() && this.getPointerY() >= at && this.getPointerY() < at + this.pitch
+                    && this.getPointerX() < x + width) {
+                headUnder = first;
+            }
+            if (head.placedY != at) {
+                head.placedY = at;
+                first.measure(canvas, width);
+                first.lay(canvas, x, at, width, this.tall);
+            }
         }
         for (Entry<T> entry : this.entries) {
             float exact = y + headRoom + entry.slot.getValue() * this.pitch - this.scroll.getValue();
@@ -417,7 +436,7 @@ public final class Rows<T> extends Part {
             }
         }
         this.pointed = under == null ? null : under.item;
-        this.mark.point(under != null ? under.part : headUnder ? first : null);
+        this.mark.point(under != null ? under.part : headUnder);
     }
 
     @Override
@@ -474,6 +493,31 @@ public final class Rows<T> extends Part {
     public boolean onRelease(double px, double py, int button) {
         this.bar.letGo();
         return false;
+    }
+
+    @Override
+    public void collectStops(List<Stop> found) {
+        if (!this.open()) {
+            return;
+        }
+        int first = found.size();
+        this.heads.forEach(head -> head.part.collectStops(found));
+        for (Entry<T> entry : this.entries) {
+            Part part = entry.part;
+            if (part != null && !entry.leaving) {
+                part.collectStops(found);
+            }
+        }
+        Stop.setScroller(found, first, this);
+    }
+
+    // One row more than asked for: rows are made once they come into view, and Tab goes to the next one.
+    @Override
+    public void reveal(int top, int bottom) {
+        float coming = this.glide.get() - this.scroll.getValue();
+        this.glide.set(Math.clamp(this.glide.get() + findReveal(top - coming, bottom - coming,
+                this.getY() + this.pitch, this.getY() + this.getHeight() - Math.max(this.pitch, this.endRoom)), 0,
+                this.findMost()));
     }
 
     @Override

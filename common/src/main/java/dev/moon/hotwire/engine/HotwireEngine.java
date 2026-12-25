@@ -6,11 +6,15 @@ import dev.moon.hotwire.api.ChangeRequest;
 import dev.moon.hotwire.api.SwitchResult;
 import dev.moon.hotwire.classfile.GameNames;
 import dev.moon.hotwire.concurrent.Tasks;
+import dev.moon.hotwire.config.Hotkeys;
 import dev.moon.hotwire.config.HotwireSettings;
+import dev.moon.hotwire.config.ProfileCode;
 import dev.moon.hotwire.config.ProfileLooks;
 import dev.moon.hotwire.config.ProfileReturn;
 import dev.moon.hotwire.config.ProfileStore;
 import dev.moon.hotwire.config.SettingsSection;
+import dev.moon.hotwire.jar.FileHashes;
+import dev.moon.hotwire.jar.JarLookup;
 import dev.moon.hotwire.jar.ModManifest;
 import dev.moon.hotwire.modrinth.Channel;
 import dev.moon.hotwire.modrinth.Downloads;
@@ -42,12 +46,21 @@ import dev.moon.hotwire.telemetry.Telemetry;
 import dev.moon.hotwire.ui.AddMode;
 import dev.moon.hotwire.ui.AddPreview;
 import dev.moon.hotwire.ui.CacheHost;
+import dev.moon.hotwire.ui.DoubledMod;
+import dev.moon.hotwire.ui.EarlierVersion;
+import dev.moon.hotwire.ui.FpsTest;
+import dev.moon.hotwire.ui.ImportStep;
 import dev.moon.hotwire.ui.JarHost;
 import dev.moon.hotwire.ui.Lang;
 import dev.moon.hotwire.ui.LoadingScreen;
 import dev.moon.hotwire.ui.ModScreen;
 import dev.moon.hotwire.ui.ModScreenGame;
+import dev.moon.hotwire.ui.ProfileOffer;
+import dev.moon.hotwire.ui.RemovalPlan;
+import dev.moon.hotwire.ui.SharedProfile;
 import dev.moon.hotwire.ui.StoreCacheView;
+import dev.moon.hotwire.ui.SwitchOutlook;
+import dev.moon.hotwire.ui.TakenProfile;
 import dev.moon.hotwire.ui.list.Badges;
 import dev.moon.hotwire.ui.list.ModCatalog;
 import dev.moon.hotwire.ui.list.ModStatus;
@@ -74,6 +87,7 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,6 +126,10 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     final UpdateQueue updateQueue;
     private final PendingChanges pending;
     final ProfileStore profiles;
+    private final HotkeySwitches hotkeySwitches;
+    private final ProfileShares profileShares;
+    private @Nullable FpsRun fpsRun;
+    private @Nullable String unfinishedProfile;
     private final HotwireSettings settings;
     final EngineGame units;
     private static final int MANY_COPIES = 2;
@@ -125,7 +143,8 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     final ApiState api = new ApiState();
     @Nullable ModScreen screen;
 
-    ModScreen.@Nullable Place lastPlace;
+    private ModScreen.@Nullable Place lastPlace;
+    private long leftAt;
 
     @Nullable Object under;
     final StoreJars storeJars;
@@ -143,6 +162,8 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     private final FolderJars folderJars;
     private final WatchedJars watchedJars;
     private final ModDeletes deletes;
+    private final DoubledMods doubled;
+    private final EarlierVersions earlier;
 
     private PendingChanges getPending() {
         return this.pending;
@@ -214,13 +235,17 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
         this.switches = new SwitchRequests(this, this.tasks, installed, settings, this.disabled, () -> this.screen,
                 this::showMessage);
         this.profiles = new ProfileStore(FabricLoader.getInstance().getConfigDir().resolve("hotwire/profiles.txt"));
+        this.hotkeySwitches = new HotkeySwitches(this, installed, this.switches, this.profiles);
+        this.profileShares = new ProfileShares(this, installed, this.profiles);
         ProfileLooks.Side looks = units.makeLookSide();
         if (looks != null) {
             this.profiles.getLooks().setSide(looks);
         }
-        // A settings page that was opened from Hotwire's screen can end in the game, and the screen is then kept unseen.
+        // A settings page opened from Hotwire's screen can end in the game, and the screen is then kept unseen.
         this.folderJars = new FolderJars(folders.mods(), installed, queue, progress,
                 () -> Games.getNow().isHotwireShown() ? this.findHost() : null);
+        this.doubled = new DoubledMods(installed, this.disabled, queue, FabricLoader.getInstance().getConfigDir());
+        this.earlier = new EarlierVersions(installed, UpdateFolders.findBeside(folders.mods()).resolve("earlier"));
         this.watchedJars = new WatchedJars(this, this.jars, folders.mods(),
                 FabricLoader.getInstance().getGameDir().resolve("hotwire").resolve("watched"));
 
@@ -289,12 +314,19 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
             tellSwapProblems(hotwire.resolve("logs").resolve(SwapAtClose.LAST_LOGS), this.updateQueue.getEntries());
             this.pending.cleanAtStart(hotwire.resolve("store"), hotwire.resolve("added"),
                     this.getSettings().isOldJarsKept());
+            JarBin.throwAwayAll(this.updateFolders.jarsForBin(), this.updateFolders.mods());
         } catch (AccessDeniedException e) {
             LOGGER.info("[Hotwire] the update folders under {} could not be cleaned: {}", this.updateFolders.staging(),
                     e.toString());
         } catch (IOException | RuntimeException e) {
             LOGGER.warn("[Hotwire] the update folders under {} could not be cleaned", this.updateFolders.staging(), e);
         }
+    }
+
+    /** What waits for the start to be over, so that it takes no time from it. */
+    public void onFirstMenu() {
+        this.doubled.warnOnce();
+        this.earlier.noteSoon();
     }
 
     boolean isInModsFolder(Path jar) {
@@ -365,6 +397,7 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
         this.dev.close();
         this.folderJars.close();
         this.watchedJars.close();
+        this.earlier.close();
         JvmParts parts = this.findParts();
         if (parts != null) {
             parts.runner().getSwitcher().getFiller().pause(true);
@@ -436,18 +469,19 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
         }
     }
 
-    void showSwitched(String text, String hint, boolean off, List<String> switched) {
+    void showSwitched(String text, String hint, List<String> off, List<String> on) {
         ModScreen current = this.screen;
         if (current != null && Games.getNow().isHotwireShown()) {
             GameLog.LOGGER.info("[Hotwire] told the player: {}", text);
-            current.showSwitched(text, hint, off, switched);
+            current.showSwitched(text, hint, off, on);
         } else {
-            LastSwitch.note(off, switched, this.getProgress().snapshot().run(), text);
+            LastSwitch.note(off, on, this.getProgress().snapshot().run(), text);
             this.showMessage(text, false, hint);
         }
     }
 
     public void refreshScreen() {
+        this.earlier.noteSoon();
         ModScreen current = this.screen;
         if (current != null) {
             current.onSwitched();
@@ -482,6 +516,7 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
 
     @Override
     public void cancelReopen() {
+        this.unfinishedProfile = null;
         this.storeJars.endReopenWait(true);
     }
 
@@ -521,7 +556,23 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     @Override
     @SuppressWarnings("FutureReturnValueIgnored")
     public void switchWithReopen(boolean off, List<String> ids) {
-        this.switches.switchWithReopen(this.requireSwitching().runner(), off, ids, true);
+        String profile = this.unfinishedProfile;
+        this.unfinishedProfile = null;
+        this.switches.switchWithReopen(this.requireSwitching().runner(), off, ids, true).whenComplete(
+                (result, error) -> Games.getNow().runOnGame(() -> {
+                    if (profile != null && result != null && result.isDone()) {
+                        this.finishProfile(profile);
+                    }
+                }));
+    }
+
+    // The profile stopped at the mods that go only while the world is closed, and those are through now.
+    private void finishProfile(String name) {
+        ProfileStore.ProfilePlan rest = this.planProfile(name);
+        if (!rest.isEmpty()) {
+            LOGGER.info("[Hotwire] the rest of the profile {} follows: {}", name, rest.describe());
+            this.applyProfile(name, rest);
+        }
     }
 
     CompletableFuture<SwitchResult> switchWithReopenFor(boolean off, List<String> ids) {
@@ -808,9 +859,18 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     }
 
     @Override
-    @SuppressWarnings("FutureReturnValueIgnored")
     public void turnOn(List<String> ids) {
-        this.switches.switchFor(false, ids, false);
+        this.switches.turnOn(ids);
+    }
+
+    @Override
+    public void switchBoth(List<String> off, List<String> on) {
+        this.switches.switchBoth(off, on);
+    }
+
+    @Override
+    public CompletableFuture<SwitchOutlook> findOutlook(List<String> off, List<String> on) {
+        return EngineApi.onGame(ApiChanges.findOutlook(new ChangeRequest().off(off).on(on)));
     }
 
     public CompletableFuture<SwitchResult> switchForServer(boolean off, List<String> ids) {
@@ -897,8 +957,8 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
         return this.players;
     }
 
-    // Shows the page of players. Their mod lists go over the network, which the build for 1.8.9 leaves out: nobody would
-    // ever be on it.
+    // Shows the page of players. Their mod lists go over the network, which the build for 1.8.9 leaves out: nobody
+    // would ever be on it.
     @Override
     public boolean isHostingShared() {
         return false;
@@ -1007,23 +1067,29 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
         }
     }
 
-    @SuppressWarnings("FutureReturnValueIgnored")
-    private void applyPlan(ProfileStore.ProfilePlan plan, SwitchHistory.Cause cause, String by) {
-        this.runPlan(plan, cause, by);
+    CompletableFuture<SwitchResult> applyQuietly(String name, ProfileStore.ProfilePlan plan) {
+        this.noteProfile(name);
+        return this.switches.runPlan(plan, SwitchHistory.Cause.PROFILE, name, true);
     }
 
-    private CompletableFuture<SwitchResult> runPlan(ProfileStore.ProfilePlan plan, SwitchHistory.Cause cause,
-            String by) {
-        return this.switches.run(runner -> {
-            CheckedResult off = runner.turnOff(plan.turnOff());
-            SwitchHistory.get().recordDone(off.result(), cause, by);
-            if (PlayerMessages.isBad(off.result()) || plan.turnOn().isEmpty()) {
-                return off;
+    /** A key the player gave to a mod or a profile was pressed in a world. */
+    public void pressHotkey(Hotkeys.Target target) {
+        this.hotkeySwitches.press(target);
+    }
+
+    public Hotkeys getHotkeys() {
+        return this.profiles.getHotkeys();
+    }
+
+    @SuppressWarnings("FutureReturnValueIgnored")
+    private void applyPlan(ProfileStore.ProfilePlan plan, SwitchHistory.Cause cause, String by) {
+        this.unfinishedProfile = null;
+        this.switches.runPlan(plan, cause, by, false).whenComplete((result, error) -> Games.getNow().runOnGame(() -> {
+            if (cause == SwitchHistory.Cause.PROFILE && result != null
+                    && result.kind() == SwitchResult.Kind.NEEDS_REOPEN) {
+                this.unfinishedProfile = by;
             }
-            CheckedResult on = runner.turnOn(plan.turnOn());
-            SwitchHistory.get().recordDone(on.result(), cause, by);
-            return on;
-        });
+        }));
     }
 
     @Override
@@ -1061,7 +1127,7 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
                 Lang.get("hotwire.profiles.offer_how", plan.describe())));
         this.profileReturn.note(this.profiles, name, this.findProfileMods(), this::isOn);
         this.noteProfile(name);
-        this.runPlan(plan, SwitchHistory.Cause.PROFILE, name).whenComplete((result, error) ->
+        this.switches.runPlan(plan, SwitchHistory.Cause.PROFILE, name, false).whenComplete((result, error) ->
                 Games.getNow().runOnGame(() -> {
                     ProfileStore.ProfilePlan left = this.planProfile(name);
                     if (error == null && left.isEmpty()) {
@@ -1113,7 +1179,7 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     }
 
     public void leaveProfile(@Nullable Thread saving) {
-        if (!this.settings.getSearchSetup().isEmpty() || CloseGuard.isBegun()) {
+        if (BrokenModRun.isUnderWay() || !this.settings.getSearchSetup().isEmpty() || CloseGuard.isBegun()) {
             return;
         }
         ProfileReturn.Back back = this.profileReturn.take(this.profiles, this.findProfileMods(), this::isOn);
@@ -1136,7 +1202,7 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
                     : Lang.get("hotwire.profiles.return", name),
                     Lang.get("hotwire.profiles.offer_how", plan.describe())));
             this.noteProfile(name);
-            return this.runPlan(plan, SwitchHistory.Cause.PROFILE, name == null ? "" : name);
+            return this.switches.runPlan(plan, SwitchHistory.Cause.PROFILE, name == null ? "" : name, false);
         }, Games.getNow()::runOnGame);
     }
 
@@ -1235,6 +1301,45 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     @Override
     public void setSearchSetup(List<String> ids) {
         this.settings.setSearchSetup(ids);
+    }
+
+    @Override
+    public FpsTest.Plan planFpsTest(Collection<String> picked) {
+        return FpsRun.plan(this, picked);
+    }
+
+    @Override
+    public void startFpsTest(FpsTest.Plan plan) {
+        this.fpsRun = FpsRun.start(this, this.switches, plan);
+        this.goOnWithFpsTest();
+    }
+
+    @Override
+    public void goOnWithFpsTest() {
+        this.under = null;
+        this.onDone();
+    }
+
+    @Override
+    public void stopFpsTest() {
+        if (this.fpsRun != null) {
+            this.fpsRun.stop();
+        }
+    }
+
+    @Override
+    public FpsTest.@Nullable Step findFpsStep() {
+        return this.fpsRun == null || this.fpsRun.getResult() != null ? null : this.fpsRun.getStep();
+    }
+
+    @Override
+    public FpsTest.@Nullable Result getFpsResult() {
+        return this.fpsRun == null ? null : this.fpsRun.getResult();
+    }
+
+    @Override
+    public FpsTest.@Nullable Result takeFpsResult() {
+        return this.fpsRun == null ? null : this.fpsRun.takeResult();
     }
 
     @Override
@@ -1349,9 +1454,15 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     private void forgetScreen() {
         if (this.screen != null) {
             this.lastPlace = this.screen.findPlace();
+            this.leftAt = System.nanoTime();
         }
         this.screen = null;
         this.under = null;
+    }
+
+    /** Where the player was as the menu closed, for as long as that is remembered. */
+    ModScreen.@Nullable Place findLastPlace() {
+        return this.settings.isPageRemembered(System.nanoTime() - this.leftAt) ? this.lastPlace : null;
     }
 
     void showBack(@Nullable Object back) {
@@ -1372,6 +1483,7 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     public List<PendingChange> getPendingChanges() {
         List<PendingChange> out = new ArrayList<>(this.rows.getPendingChanges());
         out.addAll(this.disabled.getOffAtStart());
+        out.addAll(this.installed.getRemovedAtClose());
         return out;
     }
 
@@ -1438,16 +1550,138 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
             if (!refused.isEmpty()) {
                 this.showMessage(refused, true);
             }
-            ModStore store = this.getStore();
-            if (store != null && this.installed.isDeleted(id)) {
-                this.storeJars.getCheck().getIdByProject().forEach((project, mod) -> {
-                    if (mod.equals(id)) {
-                        store.getModel().markRemoved(project);
-                    }
-                });
-            }
+            this.markRemovedInStore(id);
             this.refreshScreen();
         });
+    }
+
+    private void markRemovedInStore(String id) {
+        ModStore store = this.getStore();
+        if (store != null && this.installed.isDeleted(id)) {
+            this.storeJars.getCheck().getIdByProject().forEach((project, mod) -> {
+                if (mod.equals(id)) {
+                    store.getModel().markRemoved(project);
+                }
+            });
+        }
+    }
+
+    @Override
+    public boolean canRemove(String id) {
+        Path jar = this.installed.findFolderJarOf(id);
+        return jar != null && this.installed.isTopLevel(id) && this.isInModsFolder(jar) && !ModPolicy.isHotwire(id)
+                && !ModPolicy.isFabricApi(id) && !this.installed.isRemovedAtClose(id);
+    }
+
+    @Override
+    public RemovalPlan planRemoval(List<String> ids) {
+        Set<String> restartOnly = this.findRestartOnly();
+        boolean live = this.findParts() != null && !this.isWorldLocked();
+        return this.deletes.plan(ids.stream().filter(this::canRemove).toList(), this::canRemove,
+                id -> this.isOn(id) && !(live && ModPolicy.isSwitchable(id) && !restartOnly.contains(id)));
+    }
+
+    /** Turns off what can go off now, and whatever is still on after that leaves with the game's end. */
+    @Override
+    @SuppressWarnings("FutureReturnValueIgnored")
+    public void removeMods(List<String> ids) {
+        List<String> wanted = this.planRemoval(ids).findAll();
+        List<String> live = wanted.stream().filter(id -> this.isOn(id) && ModPolicy.isSwitchable(id)
+                && !this.findRestartOnly().contains(id)).toList();
+        if (live.isEmpty() || this.findParts() == null) {
+            this.removeNow(wanted);
+            return;
+        }
+        this.switchFor(true, live).whenCompleteAsync((result, error) -> this.removeNow(wanted),
+                Games.getNow()::runOnGame);
+    }
+
+    @SuppressWarnings("FutureReturnValueIgnored")
+    private void removeNow(List<String> ids) {
+        this.tasks.submit("remove " + ids, () -> this.deletes.remove(ids, this::isOn), removed -> {
+            List<String> said = new ArrayList<>(removed.refusals());
+            if (!removed.gone().isEmpty()) {
+                said.add(Lang.get(removed.gone().size() == 1 ? "hotwire.remove.done" : "hotwire.remove.done_many",
+                        PlayerMessages.joinNames(removed.gone(), this.installed::nameOf)));
+            }
+            if (!removed.atClose().isEmpty()) {
+                said.add(Lang.get(removed.atClose().size() == 1 ? "hotwire.remove.at_close"
+                        : "hotwire.remove.at_close_many", PlayerMessages.joinNames(removed.atClose(),
+                        this.installed::nameOf)));
+            }
+            if (!said.isEmpty()) {
+                this.showMessage(String.join(" ", said), !removed.refusals().isEmpty());
+            }
+            removed.gone().forEach(this::markRemovedInStore);
+            this.checkQueue();
+            this.refreshScreen();
+        });
+    }
+
+    @Override
+    public void keepMod(String id) {
+        ModDeletes.Kept kept = this.deletes.keep(id);
+        this.showMessage(!kept.refusal().isEmpty() ? kept.refusal() : Lang.get(kept.ids().size() == 1
+                ? "hotwire.pending.kept" : "hotwire.pending.kept_many", PlayerMessages.joinNames(kept.ids(),
+                this.installed::nameOf)), !kept.refusal().isEmpty());
+        this.refreshScreen();
+    }
+
+    @Override
+    public boolean isRemovedAtClose(String id) {
+        return this.installed.isRemovedAtClose(id);
+    }
+
+    @Override
+    public List<DoubledMod> findDoubledMods() {
+        return this.doubled.find();
+    }
+
+    @Override
+    @SuppressWarnings("FutureReturnValueIgnored")
+    public void removeDouble(String id, Path jar) {
+        this.tasks.submit("remove another jar of " + id, () -> this.doubled.remove(id, jar), refused -> {
+            this.showMessage(refused.isEmpty() ? Lang.get("hotwire.doubled.removed",
+                    String.valueOf(jar.getFileName())) : refused, !refused.isEmpty());
+            this.refreshScreen();
+        });
+    }
+
+    @Override
+    public List<EarlierVersion> findEarlierVersions(String id) {
+        return this.earlier.find(id);
+    }
+
+    /** The jar a mod leaves as the player takes an earlier version of it again; null for any other change. */
+    @Nullable Path findJarLeftFor(Path jar) {
+        ModManifest coming = this.earlier.isKept(jar) ? JarLookup.findManifest(jar) : null;
+        return coming == null ? null : this.installed.findJarNow(coming.id());
+    }
+
+    /** The update check would offer the version the player has just left. */
+    void stopOffering(Path left, Path taken) {
+        if (!this.getSettings().isUpdateCheckOn()) {
+            return;
+        }
+        Thread.ofVirtual().name("hotwire-went-back").start(() -> {
+            try {
+                List<String> ignored = this.getUpdateCheck().ignoreLeft(this.getIgnoredUpdates(),
+                        FileHashes.findSha512(left), FileHashes.findSha512(taken));
+                this.setIgnoredUpdates(ignored);
+                LOGGER.info("[Hotwire] updates that are not offered now: {}", ignored);
+            } catch (IOException | RuntimeException e) {
+                LOGGER.info("[Hotwire] Modrinth could not be asked which version {} is: {}", left.getFileName(),
+                        e.toString());
+            }
+        });
+    }
+
+    @Override
+    public void offerWaitingJar() {
+        ModScreen open = this.screen;
+        if (open != null) {
+            this.watchedJars.offerNext(open);
+        }
     }
 
     public EngineScreens getScreens() {
@@ -1530,6 +1764,50 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
     @Override
     public boolean isShowingSides() {
         return this.settings.isSideBadgesOn();
+    }
+
+    @Override
+    public String getGameVersion() {
+        return LoadedMods.findVersion("minecraft", "");
+    }
+
+    @Override
+    public CompletableFuture<SharedProfile> shareProfile(String name) {
+        return this.profileShares.share(name);
+    }
+
+    @Override
+    public CompletableFuture<ProfileOffer> lookAtProfile(ProfileCode code) {
+        return this.profileShares.look(code);
+    }
+
+    @Override
+    public void takeProfile(ProfileOffer offer) {
+        this.profileShares.take(offer);
+    }
+
+    @Override
+    public @Nullable ImportStep findImportStep() {
+        return this.profileShares.getStep();
+    }
+
+    @Override
+    public @Nullable TakenProfile takeImportResult() {
+        return this.profileShares.takeResult();
+    }
+
+    boolean isImporting() {
+        return this.profileShares.getStep() != null;
+    }
+
+    @Override
+    public void answerImportReopen(boolean yes) {
+        this.profileShares.answerReopen(yes);
+    }
+
+    @Override
+    public void stopImport() {
+        this.profileShares.stop();
     }
 
     @Override

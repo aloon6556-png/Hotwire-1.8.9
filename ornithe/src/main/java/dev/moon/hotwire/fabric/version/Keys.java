@@ -96,11 +96,12 @@ public final class Keys {
     }
 
     public static int toModern(int old) {
-        return MODERN.getOrDefault(old, UNKNOWN);
+        return old < 0 ? old : MODERN.getOrDefault(old, UNKNOWN);
     }
 
+    // The game counts the mouse's buttons below zero, and so do Hotwire's hotkeys.
     public static int toOld(int modern) {
-        return OLD.getOrDefault(modern, Keyboard.KEY_NONE);
+        return modern < UNKNOWN ? modern : OLD.getOrDefault(modern, Keyboard.KEY_NONE);
     }
 
     public static int findModifiers(boolean shift, boolean control, boolean alt) {

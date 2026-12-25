@@ -64,6 +64,9 @@ public record UpdatePlan(String modId, String runningVersion, String incomingVer
         record UpdatedWhileOff() implements UpdateNotice {
         }
 
+        record GoesBack(String running, String incoming) implements UpdateNotice {
+        }
+
         record ChangedBefore(boolean updated) implements UpdateNotice {
         }
 

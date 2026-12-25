@@ -30,6 +30,17 @@ public final class HotwireSettings {
 
     public enum LeaveProfile { STAY, BACK }
 
+    /** How long the menu opens again on the page it was closed on. */
+    public enum RememberPage {
+        NEVER(0), SECONDS_15(15), MINUTE_1(60), MINUTES_5(300), ALWAYS(-1);
+
+        private final int seconds;
+
+        RememberPage(int seconds) {
+            this.seconds = seconds;
+        }
+    }
+
     public enum SwitchSounds { ON, OFF }
 
     public enum SideBadges { OFF, ON }
@@ -75,6 +86,8 @@ public final class HotwireSettings {
     public enum LiveUpdates { ON, OFF }
 
     public enum OldJars { CLEAN, KEEP }
+
+    public enum WatchedJars { ASK, LOAD }
 
     public enum AddPrompt { ALWAYS, WHEN_NEEDED }
 
@@ -122,9 +135,18 @@ public final class HotwireSettings {
     static final String OFF_LASTS = "off-lasts";
     public static final String NESTED_JARS = "nested-jars";
     public static final String WATCHED_FOLDER = "watched-folder";
+    static final String WATCHED_JARS = "watched-jars";
+    private static final List<WatchedJars> WATCHED_JARS_ORDER = List.of(WatchedJars.ASK, WatchedJars.LOAD);
+    private static final List<String> WATCHED_JARS_CHOICES = List.of("hotwire.settings.watched_jars.ask",
+            "hotwire.settings.watched_jars.load");
     static final String PAUSE_GAME = "pause-game";
     static final String KEY_ALERT = "key-alert";
     static final String LEAVE_PROFILE = "leave-profile";
+    static final String REMEMBER_PAGE = "remember-page";
+    private static final List<RememberPage> REMEMBER_PAGE_ORDER = List.of(RememberPage.values());
+    private static final List<String> REMEMBER_PAGE_CHOICES = List.of("hotwire.settings.remember_page.never",
+            "hotwire.settings.remember_page.seconds", "hotwire.settings.remember_page.minute",
+            "hotwire.settings.remember_page.minutes", "hotwire.settings.remember_page.always");
     static final String SOUNDS = "sounds";
     static final String SIDE_BADGES = "side-badges";
     public static final String ROW_SIZE = "row-size";
@@ -286,6 +308,7 @@ public final class HotwireSettings {
         @Nullable PauseGame pauseGame = PauseGame.NO;
         @Nullable KeyAlert keyAlert = KeyAlert.ON;
         @Nullable LeaveProfile leaveProfile = LeaveProfile.STAY;
+        @Nullable RememberPage rememberPage = RememberPage.SECONDS_15;
         @Nullable SwitchSounds sounds = SwitchSounds.ON;
         @Nullable SideBadges sideBadges = SideBadges.ON;
         @Nullable RowSize rowSize = RowSize.LARGE;
@@ -330,6 +353,7 @@ public final class HotwireSettings {
         @Nullable Double devSeeThrough;
 
         @Nullable String watchedFolder;
+        @Nullable WatchedJars watchedJars = WatchedJars.ASK;
         @Nullable String promptAcceptedFor;
         boolean keyCardShown;
         boolean tourSeen;
@@ -374,6 +398,7 @@ public final class HotwireSettings {
     private volatile PauseGame pauseGame;
     private volatile KeyAlert keyAlert;
     private volatile LeaveProfile leaveProfile;
+    private volatile RememberPage rememberPage;
     private volatile SwitchSounds sounds;
     private volatile SideBadges sideBadges;
     private volatile RowSize rowSize;
@@ -415,6 +440,7 @@ public final class HotwireSettings {
     private volatile int devScale;
     private volatile double devSeeThrough;
     private volatile @Nullable String watchedFolder;
+    private volatile WatchedJars watchedJars;
     private volatile @Nullable String promptAcceptedFor;
     private volatile boolean keyCardShown;
     private volatile boolean tourSeen;
@@ -446,6 +472,7 @@ public final class HotwireSettings {
         this.pauseGame = checkKnown(saved.pauseGame, PauseGame.NO, "pauseGame");
         this.keyAlert = checkKnown(saved.keyAlert, KeyAlert.ON, "keyAlert");
         this.leaveProfile = checkKnown(saved.leaveProfile, LeaveProfile.STAY, "leaveProfile");
+        this.rememberPage = checkKnown(saved.rememberPage, RememberPage.SECONDS_15, "rememberPage");
         this.sounds = checkKnown(saved.sounds, SwitchSounds.ON, "sounds");
         this.sideBadges = checkKnown(saved.sideBadges, SideBadges.ON, "sideBadges");
         this.rowSize = checkKnown(saved.rowSize, RowSize.LARGE, "rowSize");
@@ -489,6 +516,7 @@ public final class HotwireSettings {
         this.devHistory = saved.devHistory == null ? BuildHistory.ALWAYS : saved.devHistory;
         this.devMark = saved.devMark == null ? BuildMark.OFF : saved.devMark;
         this.watchedFolder = saved.watchedFolder;
+        this.watchedJars = checkKnown(saved.watchedJars, WatchedJars.ASK, "watchedJars");
         this.devMarkAt = saved.devMarkAt == null || saved.devMarkAt.size() != 2 || saved.devMarkAt.contains(null) ? null
                 : saved.devMarkAt.stream().mapToDouble(Double::doubleValue).toArray();
         this.devWindow = saved.devWindow == null || saved.devWindow.size() != 5 || saved.devWindow.contains(null)
@@ -553,6 +581,12 @@ public final class HotwireSettings {
 
     public boolean isProfileLeft() {
         return this.leaveProfile == LeaveProfile.BACK;
+    }
+
+    /** Whether the menu still opens where it was closed, this long ago. */
+    public boolean isPageRemembered(long nanosAgo) {
+        int seconds = this.rememberPage.seconds;
+        return seconds < 0 || nanosAgo < seconds * 1_000_000_000L;
     }
 
     public boolean isSoundOn() {
@@ -646,6 +680,10 @@ public final class HotwireSettings {
     public void setWatchedFolder(@Nullable Path folder) {
         this.watchedFolder = folder == null ? null : folder.toAbsolutePath().normalize().toString();
         this.save();
+    }
+
+    public boolean isWatchedAsked() {
+        return this.watchedJars == WatchedJars.ASK;
     }
 
     public int getDevScale() {
@@ -928,6 +966,8 @@ public final class HotwireSettings {
                                 this.keyAlert),
                         makeOption(LEAVE_PROFILE, "hotwire.settings.leave_profile", LEAVE_PROFILE_CHOICES,
                                 LEAVE_PROFILE_ORDER, this.leaveProfile),
+                        makeOption(REMEMBER_PAGE, "hotwire.settings.remember_page", REMEMBER_PAGE_CHOICES,
+                                REMEMBER_PAGE_ORDER, this.rememberPage),
                         makeOption(SOUNDS, "hotwire.settings.sounds", SOUNDS_CHOICES, SOUNDS_ORDER,
                                 this.sounds),
                         makeOption(STORE_SCROLL, "hotwire.settings.store_scroll", STORE_SCROLL_CHOICES,
@@ -975,24 +1015,31 @@ public final class HotwireSettings {
                                 UPDATE_CHANNEL_ORDER, this.updateChannel),
                         makeOption(OLD_JARS, "hotwire.settings.old_jars", OLD_JARS_CHOICES, OLD_JARS_ORDER,
                                 this.oldJars),
+                        this.makeWatchedFolder(),
+                        new SettingOption(WATCHED_JARS, Lang.get("hotwire.settings.watched_jars"),
+                                read(WATCHED_JARS_CHOICES), WATCHED_JARS_ORDER.indexOf(this.watchedJars),
+                                this.watchedFolder != null),
                         makeOption(AUTO_FILL, "hotwire.settings.auto_fill", AUTO_FILL_CHOICES, AUTO_FILL_ORDER,
                                 this.autoFill))),
                 this.findDeveloperSection(dev));
         return ProblemSender.isOffered() ? all : all.stream().filter(section -> !section.equals(problems)).toList();
     }
 
-    private SettingsSection findDeveloperSection(DevSetup dev) {
+    private SettingOption makeWatchedFolder() {
         Path watched = this.getWatchedFolder();
 
         String shown = watched == null ? Lang.get("hotwire.settings.watched.pick")
                 : watched.getNameCount() < 2 ? watched.toString()
                 : watched.subpath(watched.getNameCount() - 2, watched.getNameCount()).toString();
-        SettingOption folder = new SettingOption(WATCHED_FOLDER, Lang.get("hotwire.settings.watched"), List.of(
+        return new SettingOption(WATCHED_FOLDER, Lang.get("hotwire.settings.watched"), List.of(
                 new SettingOption.Choice(Lang.get("hotwire.settings.watched.off"),
                         Lang.get("hotwire.settings.watched.off.note")),
                 new SettingOption.Choice(shown, Lang.get("hotwire.settings.watched.pick.note"))),
                 watched == null ? 0 : 1);
-        List<SettingOption> options = Stream.concat(Stream.of(folder), Stream.of(
+    }
+
+    private SettingsSection findDeveloperSection(DevSetup dev) {
+        List<SettingOption> options = Stream.of(
                 makeOption(DEV_RELOAD, "hotwire.settings.dev_reload", DEV_RELOAD_CHOICES, DEV_RELOAD_ORDER,
                         this.devReload),
                 makeOption(DEV_CATCH, "hotwire.settings.dev_catch", DEV_CATCH_CHOICES, DEV_CATCH_ORDER, this.devCatch),
@@ -1012,7 +1059,7 @@ public final class HotwireSettings {
                         this.reloadPopups),
                 makeOption(DEVELOPER, "hotwire.settings.developer", DEVELOPER_CHOICES, DEVELOPER_ORDER,
                         this.developer)).map(option -> dev.inSetup() ? option : new SettingOption(option.id(),
-                                option.label(), option.choices(), option.chosen(), false))).toList();
+                                option.label(), option.choices(), option.chosen(), false)).toList();
         String title = Lang.get("hotwire.settings.section.developer");
         if (!dev.inSetup()) {
             return new SettingsSection(title, Lang.get("hotwire.settings.developer.not_setup"),
@@ -1046,6 +1093,8 @@ public final class HotwireSettings {
         KeyAlert alert = KEY_ALERT.equals(option) ? pick(KEY_ALERT_ORDER, choice, this.keyAlert) : this.keyAlert;
         LeaveProfile leave = LEAVE_PROFILE.equals(option) ? pick(LEAVE_PROFILE_ORDER, choice, this.leaveProfile)
                 : this.leaveProfile;
+        RememberPage remember = REMEMBER_PAGE.equals(option) ? pick(REMEMBER_PAGE_ORDER, choice, this.rememberPage)
+                : this.rememberPage;
         SwitchSounds heard = SOUNDS.equals(option) ? pick(SOUNDS_ORDER, choice, this.sounds) : this.sounds;
         MenuBlur blur = MENU_BLUR.equals(option) ? pick(MENU_BLUR_ORDER, choice, this.menuBlur) : this.menuBlur;
         Stars shown = STARS.equals(option) ? pick(STARS_ORDER, choice, this.stars) : this.stars;
@@ -1090,15 +1139,17 @@ public final class HotwireSettings {
         BuildHistory history = DEV_HISTORY.equals(option) ? pick(DEV_HISTORY_ORDER, choice, this.devHistory)
                 : this.devHistory;
         BuildMark mark = DEV_MARK.equals(option) ? pick(DEV_MARK_ORDER, choice, this.devMark) : this.devMark;
+        WatchedJars watching = WATCHED_JARS.equals(option) ? pick(WATCHED_JARS_ORDER, choice, this.watchedJars)
+                : this.watchedJars;
         if (world == this.inWorld && nested == this.nestedJars && lasts == this.offLasts && pause == this.pauseGame
-                && alert == this.keyAlert && leave == this.leaveProfile
+                && alert == this.keyAlert && leave == this.leaveProfile && remember == this.rememberPage
                 && heard == this.sounds && sides == this.sideBadges && blur == this.menuBlur
                 && size == this.rowSize && details == this.cardDetails && switches == this.switchStyle
                 && paging == this.storeScroll
                 && style == this.uiStyle && tint == this.buttonTint && shown == this.stars
                 && fill == this.autoFill && dev == this.developer
                 && asks == this.addPrompt
-                && old == this.oldJars
+                && old == this.oldJars && watching == this.watchedJars
                 && checks == this.updateChecks && live == this.liveUpdates && channel == this.updateChannel
                 && crash == this.antiCrash
                 && sends == this.sendProblems
@@ -1126,12 +1177,14 @@ public final class HotwireSettings {
         this.updateChecks = checks;
         this.liveUpdates = live;
         this.oldJars = old;
+        this.watchedJars = watching;
         this.addPrompt = asks;
         this.developer = dev;
         this.autoFill = fill;
         this.pauseGame = pause;
         this.keyAlert = alert;
         this.leaveProfile = leave;
+        this.rememberPage = remember;
         this.sounds = heard;
         this.sideBadges = sides;
         this.rowSize = size;
@@ -1222,6 +1275,7 @@ public final class HotwireSettings {
         saved.pauseGame = this.pauseGame;
         saved.keyAlert = this.keyAlert;
         saved.leaveProfile = this.leaveProfile;
+        saved.rememberPage = this.rememberPage;
         saved.sounds = this.sounds;
         saved.sideBadges = this.sideBadges;
         saved.rowSize = this.rowSize;
@@ -1254,6 +1308,7 @@ public final class HotwireSettings {
         saved.devHistory = this.devHistory;
         saved.devMark = this.devMark;
         saved.watchedFolder = this.watchedFolder;
+        saved.watchedJars = this.watchedJars;
         double[] markAt = this.devMarkAt;
         saved.devMarkAt = markAt == null ? null : Arrays.stream(markAt).boxed().toList();
         double[] window = this.devWindow;

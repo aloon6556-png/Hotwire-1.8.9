@@ -77,11 +77,30 @@ public interface Game {
 
     int getFrameRate();
 
+    /** Has the game draw as many frames as it can, without a change to the player's own settings. */
+    default void liftFrameLimit(boolean lifted) {
+    }
+
+    /** Where the player stands and looks, in words that stay the same as long as nothing of it changes. */
+    default String findView() {
+        return "";
+    }
+
     double findServerTickMillis();
 
     void openFolder(Path folder);
 
     String describeFlipKey();
+
+    /** A key as the game's own key settings name it, or below zero a button of the mouse, less a hundred. */
+    default String nameKey(int key) {
+        return "";
+    }
+
+    /** What the game and its mods do on this key already, in the words of the key settings. */
+    default List<String> findUsesOf(int key) {
+        return List.of();
+    }
 
     void setFlipKey(int code);
 

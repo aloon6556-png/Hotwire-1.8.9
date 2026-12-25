@@ -9,7 +9,7 @@ val oslVersion = property("osl_version").toString()
 val hotwireVersion = rootDir.resolve("../gradle.properties").readLines()
     .first { it.startsWith("mod_version=") }.substringAfter("=")
 
-version = "$hotwireVersion+mc$minecraftVersion.unofficial"
+version = "$hotwireVersion+mc$minecraftVersion.unofficial.${property("port_build")}"
 base.archivesName = "hotwire"
 
 repositories {

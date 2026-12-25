@@ -1,5 +1,6 @@
 package dev.moon.hotwire.ui.panels;
 
+import dev.moon.hotwire.config.Hotkeys;
 import dev.moon.hotwire.config.ProfileLooks;
 import dev.moon.hotwire.config.ProfileStore;
 import dev.moon.hotwire.ui.Lang;
@@ -61,6 +62,13 @@ public final class ProfilesPanel extends Sheet {
         this.show();
     }
 
+    /** The hotkey of a profile was set in a window above this one, or a friend's profile came in. */
+    public void refresh() {
+        if (this.open()) {
+            this.fill();
+        }
+    }
+
     private void showProfiles() {
         this.title.set(Lang.get("hotwire.profiles.title"));
         this.setSub(Lang.get("hotwire.profiles.hint"));
@@ -76,7 +84,7 @@ public final class ProfilesPanel extends Sheet {
         Line list = Kit.column().gap(2);
         for (String id : this.screen.getRelevantIds()) {
             Runnable flip = () -> this.setMod(name, id, in);
-            list.with(Kit.row(Kit.check(() -> in.contains(id), flip), Kit.text(this.screen.nameOf(id)).grow(1))
+            list.with(Kit.row(Kit.tick(() -> in.contains(id)), Kit.text(this.screen.nameOf(id)).grow(1))
                     .gap(8).pad(6, 3).cross(Line.Cross.CENTER).press((button, modifiers) -> {
                         if (button == 0) {
                             flip.run();
@@ -117,11 +125,14 @@ public final class ProfilesPanel extends Sheet {
             this.body.with(Kit.column(Kit.scroll(list).capAt(LIST_TALL)).pad(4, 4).face(Palette.HAIRLINE));
         }
         String shown = this.picked;
-        Line more = Kit.row(Kit.push(Lang.get("hotwire.profiles.new"), this::create), Kit.space()).gap(6);
+        this.body.with(Kit.row(Kit.push(Lang.get("hotwire.profiles.new"), this::create), Kit.space(),
+                Kit.push(Lang.get("hotwire.import.button"), this.screen::importProfile)).gap(6));
         if (shown != null) {
-            more.with(Kit.push(Lang.get("hotwire.profiles.edit"), () -> this.edit(shown)));
+            this.body.with(Kit.row(Kit.push(Lang.get("hotwire.profiles.edit"), () -> this.edit(shown)),
+                    Kit.push(HotkeyPanel.describeButton(this.profiles.getHotkeys(), Hotkeys.Target.ofProfile(shown)),
+                            () -> this.screen.askHotkey(shown)), Kit.space(),
+                    Kit.push(Lang.get("hotwire.share.button"), () -> this.screen.shareProfile(shown))).gap(6));
         }
-        this.body.with(more);
         if (shown != null && this.renaming == null) {
             this.fillServers(shown);
             this.fillLooks(shown);

@@ -1,5 +1,6 @@
 package dev.moon.hotwire.ui;
 
+import dev.moon.hotwire.config.ProfileCode;
 import dev.moon.hotwire.config.ProfileStore;
 import dev.moon.hotwire.config.SettingsSection;
 import dev.moon.hotwire.modrinth.Downloads;
@@ -20,6 +21,7 @@ import dev.moon.hotwire.update.UpdatePreview;
 import dev.moon.hotwire.update.UrgentUpdate;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -55,6 +57,15 @@ public interface ModScreenGame {
     }
 
     void turnOn(List<String> ids);
+
+    /** Turns some mods off and others on, as one change. */
+    default void switchBoth(List<String> off, List<String> on) {
+    }
+
+    /** What that would do. The answer comes on the game's thread. */
+    default CompletableFuture<SwitchOutlook> findOutlook(List<String> off, List<String> on) {
+        return CompletableFuture.completedFuture(new SwitchOutlook("", true));
+    }
 
     default String findOnWarning(List<String> ids) {
         return "";
@@ -271,6 +282,68 @@ public interface ModScreenGame {
     default void deleteMod(String id) {
     }
 
+    default boolean canRemove(String id) {
+        return false;
+    }
+
+    default RemovalPlan planRemoval(List<String> ids) {
+        return RemovalPlan.ofRefusal(ids, "");
+    }
+
+    default void removeMods(List<String> ids) {
+    }
+
+    default void keepMod(String id) {
+    }
+
+    default boolean isRemovedAtClose(String id) {
+        return false;
+    }
+
+    default String getGameVersion() {
+        return "";
+    }
+
+    default CompletableFuture<SharedProfile> shareProfile(String name) {
+        return CompletableFuture.failedFuture(new UnsupportedOperationException());
+    }
+
+    default CompletableFuture<ProfileOffer> lookAtProfile(ProfileCode code) {
+        return CompletableFuture.failedFuture(new UnsupportedOperationException());
+    }
+
+    default void takeProfile(ProfileOffer offer) {
+    }
+
+    default @Nullable ImportStep findImportStep() {
+        return null;
+    }
+
+    default @Nullable TakenProfile takeImportResult() {
+        return null;
+    }
+
+    default void answerImportReopen(boolean yes) {
+    }
+
+    default void stopImport() {
+    }
+
+    default List<DoubledMod> findDoubledMods() {
+        return List.of();
+    }
+
+    default void removeDouble(String id, Path jar) {
+    }
+
+    default List<EarlierVersion> findEarlierVersions(String id) {
+        return List.of();
+    }
+
+    /** Asked in every frame in which no window is open and nothing works. */
+    default void offerWaitingJar() {
+    }
+
     default void removeCopy(String id) throws IOException {
     }
 
@@ -387,6 +460,36 @@ public interface ModScreenGame {
     }
 
     default void setSearchSetup(List<String> ids) {
+    }
+
+    /** What the FPS test would measure, of these mods or, without any, of all of them. */
+    default FpsTest.Plan planFpsTest(Collection<String> picked) {
+        return new FpsTest.Plan(List.of(), List.of(), List.of(), 0);
+    }
+
+    default void startFpsTest(FpsTest.Plan plan) {
+    }
+
+    /** Closes every menu, as the test only goes on in the game. */
+    default void goOnWithFpsTest() {
+    }
+
+    default void stopFpsTest() {
+    }
+
+    /** How far the FPS test is, or nothing if none runs. */
+    default FpsTest.@Nullable Step findFpsStep() {
+        return null;
+    }
+
+    /** What the last FPS test found. */
+    default FpsTest.@Nullable Result getFpsResult() {
+        return null;
+    }
+
+    /** The same, but only once, for the one who shows it unasked. */
+    default FpsTest.@Nullable Result takeFpsResult() {
+        return null;
     }
 
     default void closeGame() {

@@ -98,6 +98,7 @@ public final class SettingsPage {
                 bar.choose(option.chosen());
                 boolean enabled = section.enabled() && option.enabled();
                 for (int choice = 0; choice < option.choices().size(); choice++) {
+                    bar.setLabel(choice, option.choices().get(choice).label());
                     bar.setActive(choice, enabled);
                 }
 

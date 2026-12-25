@@ -26,6 +26,7 @@ import dev.moon.hotwire.switching.Progress;
 import dev.moon.hotwire.ui.AddMode;
 import dev.moon.hotwire.ui.AddPreview;
 import dev.moon.hotwire.ui.Lang;
+import dev.moon.hotwire.ui.SwitchOutlook;
 import dev.moon.hotwire.update.ModUpdater;
 import dev.moon.hotwire.update.OwnedFiles;
 import dev.moon.hotwire.update.PendingChange;
@@ -54,6 +55,7 @@ import org.slf4j.LoggerFactory;
 
 final class ApiChanges {
     private static final Logger LOGGER = LoggerFactory.getLogger(ApiChanges.class);
+    static final CallerBlocks.Callers PLAYER = new CallerBlocks.Callers(List.of(), true);
 
     private ApiChanges() {
     }
@@ -101,6 +103,21 @@ final class ApiChanges {
                         Map.of(), 0));
             } finally {
                 endTag.run();
+            }
+        });
+        return made;
+    }
+
+    /** The same for the player's own menu: only what it would do, and nothing about it in the log. */
+    static CompletableFuture<SwitchOutlook> findOutlook(ChangeRequest request) {
+        CompletableFuture<SwitchOutlook> made = new CompletableFuture<>();
+        Thread.ofPlatform().name("hotwire-outlook").daemon().start(() -> {
+            try {
+                Plan plan = work(request, PLAYER);
+                made.complete(new SwitchOutlook(String.join(" ", plan.getLines()), plan.canApply()));
+            } catch (IOException | RuntimeException | Error e) {
+                LOGGER.warn("[Hotwire] what a change would do could not be worked out", e);
+                made.completeExceptionally(e);
             }
         });
         return made;
@@ -161,7 +178,7 @@ final class ApiChanges {
             JvmParts parts = engine.requireSwitching();
             List<String> back = request.on().stream().filter(engine.getDisabled()::isDisabledSinceStart).toList();
             if (!back.isEmpty()) {
-                lines.add(Lang.get("hotwire.api.back_from_jar", PlayerMessages.joinNames(back, engine::nameOfMod)));
+                lines.add(PlayerMessages.describeBack(back, engine::nameOfMod));
             }
             List<String> rest = request.on().stream().filter(id -> !back.contains(id)).toList();
             SwitchPlan on = parts.runner().getSwitcher().planOnAfter(rest, goingOff);
@@ -553,6 +570,9 @@ final class ApiChanges {
                     PendingTask.Kind.COPIED, null, null, null, copied.jar(), 0, "");
             case PendingChange.OffAtStart off -> new PendingTask(off.modId(), off.name(),
                     PendingTask.Kind.OFF_AT_START, null, null, null, null, 0, "");
+            // Other mods read these kinds, so a removal is told as the kind that comes closest.
+            case PendingChange.RemovedAtClose removed -> new PendingTask(removed.modId(), removed.name(),
+                    PendingTask.Kind.OFF_AT_START, null, null, null, null, 0, "");
         };
     }
 
@@ -611,6 +631,7 @@ final class ApiChanges {
                 case PendingChange.Update update -> engine.cancelPending(modId);
                 case PendingChange.Copied copied -> engine.removeCopy(modId);
                 case PendingChange.OffAtStart off -> engine.cancelOffAtNextStart(modId);
+                case PendingChange.RemovedAtClose removed -> engine.keepMod(modId);
                 case null, default -> {
                     return false;
                 }

@@ -22,6 +22,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -543,6 +544,32 @@ public final class ModrinthClient {
         }
         return out;
     }
+
+    /** What can be said of a project before anything of it is fetched; {@code fits} = it has versions for this game. */
+    public record Listing(String id, String slug, String title, long downloads, boolean fits) {
+    }
+
+    /** Those of the ids and slugs that are projects on Modrinth, asked for in as few questions as possible. */
+    public List<Listing> findListings(Collection<String> idsOrSlugs) throws IOException {
+        List<Listing> out = new ArrayList<>();
+        List<String> ids = List.copyOf(idsOrSlugs);
+        for (int at = 0; at < ids.size(); at += LISTINGS_AT_ONCE) {
+            JsonArray page = new JsonArray();
+            ids.subList(at, Math.min(ids.size(), at + LISTINGS_AT_ONCE)).forEach(page::add);
+            for (JsonElement element : JsonParser.parseString(this.transport.get(API + "/projects?ids="
+                    + encode(page.toString()))).getAsJsonArray()) {
+                JsonObject project = element.getAsJsonObject();
+                boolean fits = Kind.MOD.getProjectType().equals(readText(project, "project_type"))
+                        && !Collections.disjoint(readStrings(project.get("loaders")), this.findLoaders(Kind.MOD))
+                        && readStrings(project.get("game_versions")).contains(this.findVersionFor(Kind.MOD));
+                out.add(new Listing(readText(project, "id"), readText(project, "slug"), readText(project, "title"),
+                        readNumber(project, "downloads"), fits));
+            }
+        }
+        return out;
+    }
+
+    private static final int LISTINGS_AT_ONCE = 100;
 
     static Version readVersion(JsonObject version) {
         JsonObject file = null;

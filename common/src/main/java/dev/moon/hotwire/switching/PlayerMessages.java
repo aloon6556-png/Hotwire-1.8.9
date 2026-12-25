@@ -48,6 +48,19 @@ public final class PlayerMessages {
         };
     }
 
+    /** The one sentence about a change that turned some mods off and others on. */
+    public static String describeBoth(ModSwitcher.Result.Done off, ModSwitcher.Result.Done on,
+            Function<String, String> nameOf) {
+        return Lang.get("hotwire.switch.turned_both", joinNames(listAskedFirst(off.plan()), nameOf),
+                joinNames(listAskedFirst(on.plan()), nameOf), formatSeconds(off.millis() + on.millis()));
+    }
+
+    /** What is said of mods that were off as the game started and will come back by being added. */
+    public static String describeBack(List<String> ids, Function<String, String> nameOf) {
+        return Lang.get(ids.size() == 1 ? "hotwire.api.back_from_jar" : "hotwire.api.back_from_jars",
+                joinNames(ids, nameOf));
+    }
+
     private static String findKiltHint() {
         return FabricLoader.getInstance().isModLoaded("kilt") ? " " + Lang.get("hotwire.switch.kilt_hint") : "";
     }

@@ -71,14 +71,20 @@ public final class ProfileStore {
     private boolean unread;
 
     private final ProfileLooks looks;
+    private final Hotkeys hotkeys;
 
     public ProfileStore(Path file) {
         this.file = file;
         this.looks = new ProfileLooks(file.resolveSibling("profile-looks.json"));
+        this.hotkeys = new Hotkeys(file.resolveSibling("hotkeys.json"));
     }
 
     public ProfileLooks getLooks() {
         return this.looks;
+    }
+
+    public Hotkeys getHotkeys() {
+        return this.hotkeys;
     }
 
     public Optional<String> findInstanceName() {
@@ -110,6 +116,21 @@ public final class ProfileStore {
         this.current = cleaned;
         this.write();
         this.looks.onSwitch(was, cleaned);
+    }
+
+    /** Keeps a profile without switching to it, under a name that is still free, and returns that name. */
+    public synchronized String add(String name, Collection<String> modsOn) throws IOException {
+        this.load();
+        String cleaned = clean(name);
+        String wanted = cleaned.isEmpty() ? Lang.get("hotwire.profiles.new_name") : cleaned;
+        Set<String> mods = new LinkedHashSet<>(modsOn);
+        String free = wanted;
+        for (int number = 2; this.profiles.containsKey(free) && !mods.equals(this.profiles.get(free)); number++) {
+            free = wanted + " " + number;
+        }
+        this.profiles.put(free, mods);
+        this.write();
+        return free;
     }
 
     public synchronized @Nullable String getCurrent() {
@@ -163,6 +184,7 @@ public final class ProfileStore {
         }
         this.write();
         this.looks.rename(from, wanted);
+        this.hotkeys.renameProfile(from, wanted);
         return true;
     }
 
@@ -175,6 +197,7 @@ public final class ProfileStore {
         }
         this.write();
         this.looks.delete(name);
+        this.hotkeys.dropProfile(name);
     }
 
     public synchronized List<String> getServersOf(String name) {

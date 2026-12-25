@@ -13,10 +13,15 @@ import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class JarBin {
+    private static final Logger LOGGER = LoggerFactory.getLogger(JarBin.class);
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
     private static final int NAMES = 1000;
     private static final int GIO_SECONDS = 20;
@@ -53,6 +58,46 @@ public final class JarBin {
             throw new IOException("the launcher's sandbox has no way to the Trash");
         }
         return String.valueOf(moveToTrash(jar, findHomeTrash(env, System.getProperty("user.home"))));
+    }
+
+    /** Each jar passes through its own folder again, so that the bin puts it back there when it is asked to. */
+    static void throwAwayAll(Path from, Path home) {
+        if (!Files.isDirectory(from)) {
+            return;
+        }
+        List<Path> jars;
+        try (Stream<Path> listed = Files.list(from)) {
+            jars = listed.filter(Files::isRegularFile).toList();
+        } catch (IOException e) {
+            LOGGER.warn("[Hotwire] the jars removed at the last close could not be listed", e);
+            return;
+        }
+        for (Path jar : jars) {
+            Path own = home.resolve(jar.getFileName());
+            boolean moved = false;
+            try {
+                if (Files.notExists(own)) {
+                    Files.move(jar, own);
+                    moved = true;
+                }
+                LOGGER.info("[Hotwire] {} was removed as the game last closed and went to {}", jar.getFileName(),
+                        throwAway(moved ? own : jar));
+            } catch (IOException | RuntimeException e) {
+                LOGGER.info("[Hotwire] {} was removed as the game last closed and stays beside the mods folder: {}",
+                        jar.getFileName(), e.toString());
+                if (moved && Files.exists(own)) {
+                    putBeside(own, jar);
+                }
+            }
+        }
+    }
+
+    private static void putBeside(Path jar, Path beside) {
+        try {
+            Files.move(jar, beside);
+        } catch (IOException e) {
+            LOGGER.warn("[Hotwire] {} is back in the mods folder and could not leave it again", jar.getFileName(), e);
+        }
     }
 
     private static void sendToRecycleBin(Path jar) throws IOException {

@@ -23,6 +23,7 @@ public abstract class KeyBindingMixin {
     @Inject(method = "click", at = @At("HEAD"))
     private static void hotwire$pressInWorld(int keyCode, CallbackInfo ci) {
         OpenKey.pressInWorld(key -> key.getKeyCode() == keyCode);
+        OpenKey.pressHotkey(keyCode);
     }
 
     @Group(name = "onPressed")

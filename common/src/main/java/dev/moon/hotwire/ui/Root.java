@@ -9,6 +9,7 @@ import dev.moon.hotwire.ui.widgets.Glide;
 import dev.moon.hotwire.ui.widgets.Palette;
 import dev.moon.hotwire.ui.widgets.Scroll;
 import dev.moon.hotwire.ui.widgets.Sheet;
+import dev.moon.hotwire.ui.widgets.Stop;
 import dev.moon.hotwire.ui.widgets.TextField;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +50,7 @@ public final class Root {
     private @Nullable Element focus;
 
     private @Nullable TextField typed;
+    private final TabWalk walk = new TabWalk();
 
     public Element getBase() {
         return this.base;
@@ -72,7 +74,8 @@ public final class Root {
     }
 
     public void drawFrame(Canvas canvas, long nowNanos, double mouseX, double mouseY) {
-        this.hover(mouseX, mouseY);
+        Stop framed = this.walk.follow(this.findTopLayer(), mouseX, mouseY);
+        this.hover(framed == null ? mouseX : framed.findPressX(), framed == null ? mouseY : framed.findPressY());
         float dt = this.clock.tick(nowNanos);
         FrameTime.begin();
         try {
@@ -82,6 +85,9 @@ public final class Root {
             this.base.draw(canvas, 1);
             this.menus.draw(canvas, 1);
             this.modal.draw(canvas, 1);
+            if (framed != null) {
+                TabWalk.paint(canvas, framed);
+            }
         } finally {
             FrameTime.end();
         }
@@ -135,6 +141,9 @@ public final class Root {
     }
 
     public boolean click(double x, double y, int button, int modifiers) {
+        if (this.walk.end()) {
+            this.hover(x, y);
+        }
         boolean taken = this.pressAt(x, y, button, modifiers);
         TextField.notePress(this.pressed);
         this.typed = this.pressed instanceof TextField field ? field : null;
@@ -200,6 +209,7 @@ public final class Root {
 
     public boolean scroll(double x, double y, double amount) {
         markUsed();
+        this.walk.end();
         if (this.isModalOpen()) {
             return this.modal.scroll(x, y, amount);
         }
@@ -231,8 +241,49 @@ public final class Root {
         return field != null && field.open() && field.isTyping() ? field : null;
     }
 
+    // Tab moves a frame over all that can be pressed; Space and Enter press what stands in it.
+    private boolean walkWith(int key, int modifiers) {
+        Element layer = this.findTopLayer();
+        if (layer.takesEveryKey()) {
+            return false;
+        }
+        if (key == TabWalk.TAB && (modifiers & ~TabWalk.SHIFT) == 0) {
+            TextField field = this.findTyped();
+            Stop next = this.walk.move(layer, field == null ? this.focus : field, modifiers != 0);
+            this.typed = next != null && next.owner() instanceof TextField entered ? entered : null;
+            if (this.typed != null) {
+                this.typed.startTyping();
+            }
+            return true;
+        }
+        Stop framed = this.walk.findPressed(layer, key);
+        if (framed != null) {
+            this.press(framed, modifiers);
+        }
+        return framed != null;
+    }
+
+    private void press(Stop framed, int modifiers) {
+        double x = framed.findPressX();
+        double y = framed.findPressY();
+        this.hover(x, y);
+        this.dragScrolling = false;
+        this.typed = null;
+        this.pressed = framed.owner().pressHere(x, y, modifiers) ? framed.owner() : null;
+        TextField.notePress(this.pressed);
+        this.release(x, y, 0);
+    }
+
+    /** Whether this key has just pressed something here and is still held down. */
+    public boolean isHeldFromPress(int key) {
+        return this.walk.isHeld(key);
+    }
+
     public boolean pressKey(int key, int modifiers) {
         markUsed();
+        if (this.walkWith(key, modifiers)) {
+            return true;
+        }
         if (this.isModalOpen()) {
             return this.modal.pressKey(key, modifiers);
         }
@@ -254,6 +305,9 @@ public final class Root {
 
     public boolean typeChar(int codePoint) {
         markUsed();
+        if (this.walk.takesLetter(codePoint)) {
+            return true;
+        }
         if (this.isModalOpen()) {
             return this.modal.typeChar(codePoint);
         }
@@ -277,12 +331,24 @@ public final class Root {
     }
 
     private static boolean isAnyOpen(Element layer) {
-        for (Element child : layer.getChildren()) {
-            if (child.open()) {
-                return true;
+        return findLastOpen(layer) != null;
+    }
+
+    private static @Nullable Element findLastOpen(Element layer) {
+        List<Element> children = layer.getChildren();
+        for (int i = children.size() - 1; i >= 0; i--) {
+            if (children.get(i).open()) {
+                return children.get(i);
             }
         }
-        return false;
+        return null;
+    }
+
+    // The window, the menu or the page that a key is meant for.
+    private Element findTopLayer() {
+        Element window = findLastOpen(this.modal);
+        Element top = window == null ? findLastOpen(this.menus) : window;
+        return top == null ? this.base : top;
     }
 
     public boolean hasPanelOpen() {

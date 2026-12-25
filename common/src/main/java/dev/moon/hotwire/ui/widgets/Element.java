@@ -368,6 +368,42 @@ public class Element {
         return true;
     }
 
+    /** Adds the places in here that a key can press, in the order in which Tab goes through them. */
+    public void collectStops(List<Stop> found) {
+        if (!this.open() || this.alpha <= 0) {
+            return;
+        }
+        if (this.isStop()) {
+            found.add(Stop.of(this));
+        }
+        for (Element child : this.children) {
+            child.collectStops(found);
+        }
+    }
+
+    protected boolean isStop() {
+        return false;
+    }
+
+    /** Presses this itself, and nothing that lies on it. */
+    public final boolean pressHere(double px, double py, int modifiers) {
+        return this.open() && this.onClick(px, py, 0, modifiers);
+    }
+
+    /** Scrolls so far that everything between these two can be seen. */
+    public void reveal(int top, int bottom) {
+    }
+
+    // How far a list still has to scroll until what lies between top and bottom is between from and to.
+    static float findReveal(float top, float bottom, float from, float to) {
+        return top < from ? top - from : Math.max(0, bottom - to);
+    }
+
+    /** Whether each key is meant for this alone, Tab and Space too. */
+    public boolean takesEveryKey() {
+        return false;
+    }
+
     protected boolean isSeeThrough() {
         return false;
     }

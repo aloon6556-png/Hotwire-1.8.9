@@ -3,6 +3,7 @@ package dev.moon.hotwire.ui.panels;
 import dev.moon.hotwire.api.BrokenModPlan;
 import dev.moon.hotwire.api.BrokenModSearchRun;
 import dev.moon.hotwire.plan.BrokenModSearch;
+import dev.moon.hotwire.ui.FpsTest;
 import dev.moon.hotwire.ui.Lang;
 import dev.moon.hotwire.ui.ModScreenGame;
 import dev.moon.hotwire.ui.list.ModCatalog;
@@ -87,9 +88,10 @@ public final class BrokenModRun implements BrokenModSearchRun {
         onChange.run();
     }
 
+    /** Whether mods are off only because one is looked for, by this search or by the FPS test. */
     public static boolean isUnderWay() {
         BrokenModRun run = current;
-        return run != null && run.phase != Phase.DONE;
+        return FpsTest.isUnderWay() || (run != null && run.phase != Phase.DONE);
     }
 
     public static void noteEnded(boolean off, List<String> ids) {
@@ -120,7 +122,7 @@ public final class BrokenModRun implements BrokenModSearchRun {
         }
     }
 
-    private static Function<String, Set<String>> findGoingWith(ModCatalog catalog) {
+    public static Function<String, Set<String>> findGoingWith(ModCatalog catalog) {
         Map<String, Set<String>> known = new HashMap<>();
         return id -> {
             Set<String> going = known.get(id);

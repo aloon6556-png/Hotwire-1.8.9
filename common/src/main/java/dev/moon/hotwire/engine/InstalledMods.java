@@ -150,6 +150,10 @@ public final class InstalledMods {
         return this.doubles.getOrDefault(id, List.of());
     }
 
+    synchronized void forgetDoublesOf(String id) {
+        this.doubles.remove(id);
+    }
+
     private void setFolderJar(String id, Path jar) {
         if (this.isRunningFromFolderJar(id)) {
             this.jarOf.put(id, jar);
@@ -216,8 +220,18 @@ public final class InstalledMods {
         return this.offAtStart;
     }
 
+    private final List<PendingChange.RemovedAtClose> removedAtClose = new CopyOnWriteArrayList<>();
+
+    public List<PendingChange.RemovedAtClose> getRemovedAtClose() {
+        return this.removedAtClose;
+    }
+
+    public boolean isRemovedAtClose(String id) {
+        return this.removedAtClose.stream().anyMatch(one -> one.modId().equals(id));
+    }
+
     public boolean isGoneAtNextStart(String id) {
-        return this.isDisabled(id) || this.isDeleted(id)
+        return this.isDisabled(id) || this.isDeleted(id) || this.isRemovedAtClose(id)
                 || this.offAtStart.stream().anyMatch(off -> off.ids().contains(id));
     }
 

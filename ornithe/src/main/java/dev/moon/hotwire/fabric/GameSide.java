@@ -10,6 +10,8 @@ import dev.moon.hotwire.fabric.registration.NetworkHandlers;
 import dev.moon.hotwire.fabric.registration.RegisteredContent;
 import dev.moon.hotwire.fabric.screen.HoldFrame;
 import dev.moon.hotwire.fabric.screen.WebLinks;
+import dev.moon.hotwire.fabric.version.FrameLimit;
+import dev.moon.hotwire.fabric.version.Keys;
 import dev.moon.hotwire.fabric.version.Spellings;
 import dev.moon.hotwire.seam.Game;
 import dev.moon.hotwire.seam.GameTables;
@@ -69,8 +71,8 @@ public final class GameSide implements Game {
         }
 
         if (World.class.isAssignableFrom(type) || Entity.class.isAssignableFrom(type)
-                || BlockState.class.isAssignableFrom(type) || Minecraft.class.isAssignableFrom(type) || GameClasses.isServer(type)
-                || Channel.class.isAssignableFrom(type)) {
+                || BlockState.class.isAssignableFrom(type) || Minecraft.class.isAssignableFrom(type)
+                || GameClasses.isServer(type) || Channel.class.isAssignableFrom(type)) {
             bits |= NOT_ENTERED;
         }
         if (Packet.class.isAssignableFrom(type) || NetworkProtocol.class.isAssignableFrom(type)
@@ -211,6 +213,19 @@ public final class GameSide implements Game {
     }
 
     @Override
+    public void liftFrameLimit(boolean lifted) {
+        FrameLimit.lift(lifted);
+    }
+
+    @Override
+    public String findView() {
+        Entity player = Spellings.findPlayer();
+        return player == null ? "" : Math.round(player.x * 8) + " " + Math.round(player.y * 8) + " "
+                + Math.round(player.z * 8) + " " + Math.round(player.yaw) + " " + Math.round(player.pitch) + " "
+                + Minecraft.getInstance().options.perspective;
+    }
+
+    @Override
     public double findServerTickMillis() {
         MinecraftServer server = GameClasses.findServer(Minecraft.getInstance());
         return server == null ? 0 : MathHelper.average(server.averageTickTimes) / 1_000_000.0;
@@ -224,6 +239,16 @@ public final class GameSide implements Game {
     @Override
     public String describeFlipKey() {
         return OpenKey.describeFlipKey();
+    }
+
+    @Override
+    public String nameKey(int key) {
+        return OpenKey.nameKey(Keys.toOld(key));
+    }
+
+    @Override
+    public List<String> findUsesOf(int key) {
+        return OpenKey.findUsesOf(Keys.toOld(key));
     }
 
     @Override

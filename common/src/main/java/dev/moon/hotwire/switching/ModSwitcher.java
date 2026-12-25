@@ -283,6 +283,11 @@ public final class ModSwitcher {
         this.worldBound.add(Set.of(id));
     }
 
+    /** Whether the mod is known to change only while no world is open. */
+    public boolean isWorldBound(String id) {
+        return this.worldBound.contains(Set.of(id));
+    }
+
     public boolean needsReopen(SwitchPlan plan) {
         return !plan.isRefused() && this.isWorldBound(plan);
     }

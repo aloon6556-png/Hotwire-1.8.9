@@ -38,6 +38,7 @@ public final class UpdateText {
                 case UpdateNotice.PatchedClass any -> patched++;
                 case UpdateNotice.SetupCarried any -> setup = true;
                 case UpdateNotice.ResourcesChanged resources -> out.add(describe(notice, plan.tier(), Lang::get));
+                case UpdateNotice.GoesBack older -> out.add(describe(notice, plan.tier(), Lang::get));
                 case UpdateNotice.AccessOpens any -> { }
                 case UpdateNotice.AbstractsGained any -> { }
                 case UpdateNotice.ConstructorChains any -> { }
@@ -201,6 +202,8 @@ public final class UpdateText {
             case UpdateNotice.PatchedClass patched -> say.apply("hotwire.update.note.patched", new Object[] {
                 getSimpleName(patched.className()), String.join(", ", new TreeSet<>(patched.mods()))});
             case UpdateNotice.UpdatedWhileOff off -> say.apply("hotwire.update.note.off", new Object[0]);
+            case UpdateNotice.GoesBack older -> say.apply("hotwire.update.blocker.downgrade",
+                    new Object[] {older.incoming(), older.running()});
             case UpdateNotice.ChangedBefore changed -> say.apply(changed.updated() ? "hotwire.update.note.updated"
                     : "hotwire.update.note.added", new Object[0]);
             case UpdateNotice.EntrypointRuns entrypoint -> say.apply("hotwire.update.note.entrypoint",

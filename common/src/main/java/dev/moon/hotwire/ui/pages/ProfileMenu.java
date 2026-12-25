@@ -28,6 +28,12 @@ public final class ProfileMenu {
 
         void refilter();
 
+        void askHotkey(String profile);
+
+        void shareProfile(String profile);
+
+        void importProfile();
+
         void applyProfile(String name, ProfileStore.ProfilePlan plan);
     }
 
@@ -93,7 +99,7 @@ public final class ProfileMenu {
         this.menu.label(current == null ? this.unsaved : current);
     }
 
-    private void apply(String name) {
+    public void apply(String name) {
         ProfileStore.ProfilePlan plan = this.profiles.planFor(name, this.screen.getRelevantIds(), this.screen::isOn);
         if (plan.isEmpty()) {
             this.note(name);

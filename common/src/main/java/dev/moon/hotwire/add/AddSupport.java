@@ -197,7 +197,8 @@ public final class AddSupport implements ModAdder.Engine {
 
     public boolean isInstalledJar(Path jar) {
         ModManifest manifest = JarLookup.findManifest(jar);
-        return manifest != null && !ModPolicy.isHotwire(manifest.id()) && this.isInstalled(manifest.id());
+        return manifest != null && !ModPolicy.isHotwire(manifest.id()) && this.isInstalled(manifest.id())
+                && !this.isDeleted(manifest.id());
     }
 
     @Override
@@ -246,8 +247,8 @@ public final class AddSupport implements ModAdder.Engine {
                     String.valueOf(target.getFileName()), hash, "", System.currentTimeMillis(), mods.toString()));
             this.installed.onMoved(manifest.id(), target);
             LastingMods.sync();
-            return " Its jar was copied into your mods folder, so it starts with the game too; undo that from Pending"
-                    + " tasks.";
+            return " Its jar was copied into your mods folder, so it starts with the game too; undo that any time"
+                    + " in History.";
         } catch (IOException | ModJarException e) {
             return " Its jar could not be copied into your mods folder (" + e.getMessage() + "): copy it there to have"
                     + " the mod at the next launch.";

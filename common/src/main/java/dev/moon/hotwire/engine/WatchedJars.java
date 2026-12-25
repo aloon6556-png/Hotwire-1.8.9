@@ -1,19 +1,28 @@
 package dev.moon.hotwire.engine;
 
+import dev.moon.hotwire.add.AddFirstLook;
 import dev.moon.hotwire.add.ModAdder;
+import dev.moon.hotwire.jar.FileHashes;
 import dev.moon.hotwire.jar.JarLookup;
 import dev.moon.hotwire.jar.ModManifest;
 import dev.moon.hotwire.seam.Games;
 import dev.moon.hotwire.ui.AddMode;
 import dev.moon.hotwire.ui.AddPreview;
+import dev.moon.hotwire.ui.FpsTest;
+import dev.moon.hotwire.ui.JarHost;
 import dev.moon.hotwire.ui.Lang;
+import dev.moon.hotwire.ui.notices.Notice;
+import dev.moon.hotwire.ui.notices.Notices;
 import dev.moon.hotwire.update.UpdatePreview;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -22,8 +31,13 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * A folder of the player's own whose new jars are offered, or go in by themselves when the player set it so. The
+ * folder's jar stays free to be built or downloaded again: the game reads a copy of it.
+ */
 final class WatchedJars implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(WatchedJars.class);
+    private static final float NOTICE_FOR = 9;
 
     private final HotwireEngine engine;
     private final JarRequests jars;
@@ -32,6 +46,11 @@ final class WatchedJars implements AutoCloseable {
     private final Path copies;
     private @Nullable ModsFolderWatch watch;
     private int builds;
+
+    private record Waiting(String id, Path jar) {
+    }
+
+    private final Deque<Waiting> waiting = new ArrayDeque<>();
 
     WatchedJars(HotwireEngine engine, JarRequests jars, Path mods, Path copies) {
         this.engine = engine;
@@ -59,10 +78,16 @@ final class WatchedJars implements AutoCloseable {
     }
 
     private boolean take(Path built) {
-        if (this.engine.progress.isBusy()) {
+        if (this.engine.progress.isBusy() || FpsTest.isUnderWay()) {
             return false;
         }
         if (!isModsOwnJar(built)) {
+            return true;
+        }
+        Optional<String> refused = AddFirstLook.findRefusal(built);
+        if (refused.isPresent()) {
+            LOGGER.info("[Hotwire] watched folder: {} is not for this game and is left alone: {}",
+                    built.getFileName(), refused.get());
             return true;
         }
         Path jar;
@@ -73,6 +98,10 @@ final class WatchedJars implements AutoCloseable {
         } catch (IOException e) {
             LOGGER.info("[Hotwire] {} of the watched folder could not be copied: {}", built.getFileName(),
                     e.toString());
+            return true;
+        }
+        if (this.engine.getSettings().isWatchedAsked()) {
+            this.offer(jar, String.valueOf(built.getParent() == null ? "" : built.getParent().getFileName()));
             return true;
         }
         boolean[] handedOn = {true};
@@ -88,6 +117,43 @@ final class WatchedJars implements AutoCloseable {
             LOGGER.warn("[Hotwire] {} of the watched folder could not be looked at", built.getFileName(), e);
         }
         return handedOn[0];
+    }
+
+    private void offer(Path jar, String folder) {
+        ModManifest manifest = JarLookup.findManifest(jar);
+        if (manifest == null || this.isRunning(manifest.id(), jar)) {
+            return;
+        }
+        LOGGER.info("[Hotwire] watched folder: {} is offered as {} {}", jar.getFileName(), manifest.name(),
+                manifest.version());
+        synchronized (this.waiting) {
+            this.waiting.removeIf(one -> one.id().equals(manifest.id()));
+            this.waiting.add(new Waiting(manifest.id(), jar));
+        }
+        if (!Games.getNow().isHotwireShown()) {
+            Notices.show(Notice.ofAsk(Lang.get("hotwire.watched.title", manifest.name(), manifest.version(), folder),
+                    Lang.get("hotwire.watched.detail")).makeResting(NOTICE_FOR));
+        }
+    }
+
+    private boolean isRunning(String id, Path jar) {
+        Path running = this.engine.findJarOf(id);
+        try {
+            return running != null && Files.isRegularFile(running)
+                    && FileHashes.findSha256(running).equals(FileHashes.findSha256(jar));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    void offerNext(JarHost host) {
+        Waiting next;
+        synchronized (this.waiting) {
+            next = this.waiting.poll();
+        }
+        if (next != null && Files.isRegularFile(next.jar())) {
+            host.onJarFetched(next.jar(), this.engine.canUpdate(next.jar()));
+        }
     }
 
     private boolean update(Path jar, UpdatePreview preview) {

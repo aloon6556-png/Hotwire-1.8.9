@@ -1,5 +1,10 @@
 package dev.moon.hotwire.ui.widgets;
 
+/**
+ * How long each frame took, for whatever moves or rests for a while. A frame that comes sooner than {@link #SHORTEST}
+ * takes no time yet: its time counts with that of the next ones, since an old version of the game draws thousands of
+ * them a second.
+ */
 public final class FrameClock {
     public static final float FIRST = 1 / 60f;
     static final float LONGEST = 0.05f;
@@ -11,6 +16,9 @@ public final class FrameClock {
 
     public float tick(long nowNanos) {
         float raw = this.last < 0 ? FIRST : (nowNanos - this.last) / 1e9f;
+        if (raw < SHORTEST) {
+            return 0;
+        }
         this.last = nowNanos;
         if (raw > LONGEST) {
             this.backlog = Math.min(MAX_BACKLOG, this.backlog + raw - LONGEST);
@@ -20,6 +28,6 @@ public final class FrameClock {
             raw += pay;
             this.backlog -= pay;
         }
-        return Math.max(SHORTEST, Math.min(LONGEST, raw));
+        return Math.min(LONGEST, raw);
     }
 }

@@ -1,5 +1,6 @@
 package dev.moon.hotwire.fabric;
 
+import dev.moon.hotwire.config.Hotkeys;
 import dev.moon.hotwire.config.HotwireSettings;
 import dev.moon.hotwire.engine.EngineApi;
 import dev.moon.hotwire.engine.HotwireEngine;
@@ -62,18 +63,44 @@ public final class OpenKey {
     }
 
     private static String nameKeyOf(KeyBinding binding) {
-        return GameOptions.getKeyName(binding.getKeyCode());
+        return nameKey(binding.getKeyCode());
+    }
+
+    static String nameKey(int keyCode) {
+        return GameOptions.getKeyName(keyCode);
+    }
+
+    static List<String> findUsesOf(int keyCode) {
+        return findOn(keyCode, null);
+    }
+
+    private static List<String> findOthersOn(KeyBinding made) {
+        return findOn(made.getKeyCode(), made);
     }
 
     @SuppressWarnings("ReferenceEquality")
-    private static List<String> findOthersOn(KeyBinding made) {
+    private static List<String> findOn(int keyCode, @Nullable KeyBinding except) {
         List<String> others = new ArrayList<>();
         for (KeyBinding other : Minecraft.getInstance().options.keyBindings) {
-            if (other != made && !isUnbound(other) && other.getKeyCode() == made.getKeyCode()) {
+            if (other != except && !isUnbound(other) && other.getKeyCode() == keyCode) {
                 others.add(I18n.translate(other.getName()));
             }
         }
         return others;
+    }
+
+    /** A key was pressed in a world with no screen open, and it may be one the player gave to a mod or a profile. */
+    public static void pressHotkey(int keyCode) {
+        HotwireEngine engine = HotwireClient.findEngine();
+        if (engine == null || keyCode == Keyboard.KEY_NONE || Spellings.findWorld() == null
+                || ModViews.openScreen() != null) {
+            return;
+        }
+        Hotkeys.Target target = engine.getHotkeys().findFor(new Hotkeys.Press(Keys.toModern(keyCode),
+                Keys.findModifiers(Screen.isShiftDown(), Screen.isControlDown(), Screen.isAltDown())));
+        if (target != null) {
+            ModViews.runSoon(() -> engine.pressHotkey(target));
+        }
     }
 
     static void register(Runnable opener, Runnable storeOpener, @Nullable DevKeys dev) {

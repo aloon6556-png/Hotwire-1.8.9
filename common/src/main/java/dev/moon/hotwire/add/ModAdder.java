@@ -1219,7 +1219,7 @@ public final class ModAdder {
             this.engine.getApplier().getRebuilder().copy().markClassPathChanged();
             undo.addPermanent(part.path().getFileName() + " stays on the class path");
             undo.addUndo(() -> {
-                FailedAddJars.add(part.path());
+                FailedAddJars.add(part.path(), this.engine::findLoaded);
                 this.engine.getApplier().getRebuilder().copy().forgetReads();
             });
         }

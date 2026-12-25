@@ -3,6 +3,7 @@ package dev.moon.hotwire.ui.panels;
 import dev.moon.hotwire.api.BrokenModPlan;
 import dev.moon.hotwire.api.BrokenModSearchRun;
 import dev.moon.hotwire.plan.BrokenModSearch;
+import dev.moon.hotwire.ui.FpsTest;
 import dev.moon.hotwire.ui.Lang;
 import dev.moon.hotwire.ui.ModScreen;
 import dev.moon.hotwire.ui.ModScreenGame;
@@ -170,6 +171,9 @@ public final class FindBrokenPanel extends Sheet {
         Notices.drop(new Notice(Notice.Kind.ASK, CARD, "", CARD));
         if (BrokenModRun.getCurrent() != null) {
             this.showRun();
+            return;
+        }
+        if (FpsTest.isUnderWay()) {
             return;
         }
         List<String> off = BrokenModRun.findCutOff(this.game);

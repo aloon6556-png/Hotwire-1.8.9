@@ -39,8 +39,8 @@ public final class ModPolicy {
             Set.copyOf(Splitter.on(',').omitEmptyStrings().trimResults()
             .splitToList(Flags.UNLOCK))).immutableCopy();
 
-    // Brings a newer Netty than the game's own, which only takes its place as the game starts.
-    private static final Set<String> START_ONLY = Set.of("sarcio");
+    // They bring a newer Netty and a newer LWJGL than the game's own, which only take their place as the game starts.
+    private static final Set<String> START_ONLY = Set.of("sarcio", "legacy-lwjgl3");
 
     private static volatile SwitchPlanner.NestedJars nestedJars = SwitchPlanner.NestedJars.AUTO;
 

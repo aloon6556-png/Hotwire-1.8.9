@@ -925,12 +925,18 @@ public final class ModUpdater {
             return "";
         }
         try {
+            // Back to the version that is in the mods folder still, so the swap that waited is not wanted any more.
+            Path folder = this.engine.findFolderJarOf(manifest.id());
+            if (folder != null && this.packaging.get(incoming) == null && hasSameBytes(folder, incoming)) {
+                this.engine.getQueue().remove(manifest.id());
+                return "";
+            }
             if (!this.queueSwap(manifest, running, incoming, plan)) {
                 return "";
             }
             this.engine.getQueue().markRanNew(manifest.id());
             return " The new jar takes the old one's place in your mods folder when you close the game; cancel that"
-                    + " any time from Pending tasks.";
+                    + " any time in History.";
         } catch (IOException e) {
             return " The new jar could not be queued for your mods folder (" + e.getMessage() + "): put it there"
                     + " to have this version at the next launch.";

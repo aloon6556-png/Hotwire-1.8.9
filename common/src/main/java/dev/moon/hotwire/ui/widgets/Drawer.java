@@ -62,6 +62,11 @@ public final class Drawer extends Part {
         }
     }
 
+    /** How far it is open right now, from 0 to 1. */
+    public float getOpened() {
+        return this.open.getValue();
+    }
+
     public boolean isOpen() {
         return this.open.getTarget() > 0;
     }

@@ -244,6 +244,24 @@ public final class Popup extends Element {
     }
 
     @Override
+    public void collectStops(List<Stop> found) {
+        int top = this.getY() + 2 - this.scrolled.getRounded();
+        for (int i = 0; i < this.items.size() && this.sized && this.open(); i++) {
+            if (this.items.get(i).action() != null) {
+                found.add(new Stop(this, i, this.getX() + 1, top + i * ITEM, this.getWidth() - 2, ITEM, this));
+            }
+        }
+    }
+
+    @Override
+    public void reveal(int top, int bottom) {
+        float coming = this.scrollTo - this.scrolled.getValue();
+        int from = this.getY() + 2;
+        this.scrollTo = Math.clamp(this.scrollTo + findReveal(top - coming, bottom - coming, from,
+                from + this.rows * ITEM), 0, Math.max(0, this.items.size() - this.rows) * ITEM);
+    }
+
+    @Override
     protected boolean onScroll(double amount) {
         this.scrollTo = Math.clamp(this.scrollTo - (float) amount * 3 * ITEM, 0,
                 Math.max(0, this.items.size() - this.rows) * ITEM);

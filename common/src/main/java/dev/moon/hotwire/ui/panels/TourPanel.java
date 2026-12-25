@@ -56,12 +56,12 @@ public final class TourPanel extends Sheet {
 
     private Part makeMod(String name, int row) {
         return Kit.row(Kit.icon("mods", 10, Palette.DIM), Kit.text(name).grow(1),
-                Kit.check(() -> (int) (this.clock / BEAT + 3 - row) % 4 != 0, () -> { })).gap(6)
+                Kit.tick(() -> (int) (this.clock / BEAT + 3 - row) % 4 != 0)).gap(6)
                 .cross(Line.Cross.CENTER);
     }
 
     private Part makeProfile(String key, int row) {
-        return Kit.row(Kit.check(() -> (int) (this.clock / (2 * BEAT)) % 2 == row, () -> { }),
+        return Kit.row(Kit.tick(() -> (int) (this.clock / (2 * BEAT)) % 2 == row),
                 Kit.text(Lang.get(key)).grow(1)).gap(6).cross(Line.Cross.CENTER);
     }
 

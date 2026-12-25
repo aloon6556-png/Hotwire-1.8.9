@@ -43,6 +43,7 @@
     "client.resource.LocaleAccessor",
     "client.texture.TextureManagerAccessor",
     "client.MinecraftMixin",
+    "client.FrameLimitMixin",
     "client.entity.LocalClientPlayerEntityMixin",
     "client.gui.ConnectScreenMixin",
     "client.gui.ScreenMixin",
@@ -53,6 +54,8 @@
     "client.options.KeyBindingMixin",
     "client.render.GameRendererMixin",
     "client.render.LivingEntityRendererMixin",
+    "client.render.PlayerModelMixin",
+    "client.render.PlayerRendererMixin",
     "client.resource.UnopenedPackMixin"
   ]
 }

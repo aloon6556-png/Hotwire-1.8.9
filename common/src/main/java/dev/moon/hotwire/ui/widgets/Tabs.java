@@ -25,7 +25,7 @@ public final class Tabs extends Part {
     private static final int WORDS_TALL = Text.HEIGHT + 6;
 
     private static final class Tab {
-        private final String label;
+        private String label;
         private final @Nullable String icon;
         private final boolean low;
         private final EasedValue hover = EasedValue.ofSpeed(14);
@@ -61,6 +61,7 @@ public final class Tabs extends Part {
 
     private int sectionLine = -1;
     private int placedSize;
+    private int headRoom;
 
     Tabs(Look look, IntConsumer picked) {
         this.look = look;
@@ -76,6 +77,13 @@ public final class Tabs extends Part {
 
     public Tabs tab(String label, @Nullable String icon, boolean low) {
         this.tabs.add(new Tab(label, icon, low));
+        markChanged();
+        return this;
+    }
+
+    /** Keeps this much free over the first tab of the rail, for what stands above it. */
+    public Tabs headRoom(int tall) {
+        this.headRoom = tall;
         markChanged();
         return this;
     }
@@ -104,6 +112,14 @@ public final class Tabs extends Part {
         tab.badgeInk = ink;
         if (!badge.equals(tab.badge)) {
             tab.badge = badge;
+            markChanged();
+        }
+    }
+
+    public void setLabel(int index, String label) {
+        Tab tab = this.tabs.get(index);
+        if (!label.equals(tab.label)) {
+            tab.label = label;
             markChanged();
         }
     }
@@ -177,12 +193,12 @@ public final class Tabs extends Part {
             int shown = (int) this.tabs.stream().filter(tab -> !tab.hidden).count();
             int lows = (int) this.tabs.stream().filter(tab -> tab.low && !tab.hidden).count();
             int gap = lows > 0 && lows < shown ? RAIL_SECTION_GAP : 0;
-            int room = (this.getHeight() - gap) / Math.max(1, shown);
+            int room = (this.getHeight() - this.headRoom - gap) / Math.max(1, shown);
             this.worded = room >= RAIL_WORDED;
             this.signTop = room >= RAIL_ROOMY ? 4 : 2;
             int tall = this.worded ? Math.min(RAIL_TALL, room) : RAIL_SHORT;
 
-            int high = this.getY() + Math.max(0, (this.getHeight() - tall * shown - gap) / 2);
+            int high = this.getY() + Math.max(this.headRoom, (this.getHeight() - tall * shown - gap) / 2);
             int low = high + tall * (shown - lows) + gap;
             this.sectionLine = gap > 0 ? low - gap / 2 - 1 : -1;
             for (Tab tab : this.tabs) {
@@ -305,6 +321,27 @@ public final class Tabs extends Part {
                 if (!tab.badge.isEmpty()) {
                     canvas.drawText(tab.badge, textX + tab.labelWidth + 4, textY, badgeInk);
                 }
+            }
+        }
+    }
+
+    boolean isRail() {
+        return this.look == Look.RAIL;
+    }
+
+    @Override
+    public void collectStops(List<Stop> found) {
+        for (int i = 0; i < this.tabs.size() && this.open(); i++) {
+            Tab tab = this.tabs.get(i);
+            if (!tab.active || tab.hidden) {
+                continue;
+            }
+            if (this.isRail()) {
+                found.add(new Stop(this, i, this.getX() + 1, tab.at, this.getWidth() - 2, tab.span, null));
+            } else {
+                boolean words = this.look == Look.WORDS;
+                found.add(new Stop(this, i, tab.at, this.getY() + (words ? tab.row * WORDS_TALL : 0), tab.span,
+                        words ? WORDS_TALL : this.getHeight(), null));
             }
         }
     }

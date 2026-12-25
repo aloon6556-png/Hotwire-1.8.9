@@ -142,6 +142,11 @@ public class Part extends Element {
         return this.onPress != null;
     }
 
+    @Override
+    protected boolean isStop() {
+        return this.onPress != null;
+    }
+
     final float getGrow() {
         return this.grow;
     }

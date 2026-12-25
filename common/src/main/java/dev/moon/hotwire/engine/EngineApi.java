@@ -53,6 +53,7 @@ import dev.moon.hotwire.switching.Progress;
 import dev.moon.hotwire.switching.SwitchHistory;
 import dev.moon.hotwire.switching.Waits;
 import dev.moon.hotwire.ui.CacheFill;
+import dev.moon.hotwire.ui.FpsTest;
 import dev.moon.hotwire.ui.Lang;
 import dev.moon.hotwire.ui.PromptScreen;
 import dev.moon.hotwire.ui.list.ModCatalog;
@@ -884,8 +885,7 @@ public class EngineApi implements HotwireApi {
         }
         List<String> all = new ArrayList<>(back);
         all.addAll(plan.order());
-        String said = back.isEmpty() ? "" : Lang.get("hotwire.api.back_from_jar",
-                PlayerMessages.joinNames(back, engine::nameOfMod)) + " ";
+        String said = back.isEmpty() ? "" : PlayerMessages.describeBack(back, engine::nameOfMod) + " ";
         return new SwitchPreview(true, Reason.NONE, List.copyOf(all), (said + (plan.order().isEmpty() ? ""
                 : Lang.get(off ? "hotwire.switch.preview_off" : "hotwire.switch.preview_on",
                         PlayerMessages.joinNames(plan.order(), engine::nameOfMod)))).strip());
@@ -1130,7 +1130,7 @@ public class EngineApi implements HotwireApi {
             if (BrokenModRun.getCurrent() != null) {
                 return Lang.get("hotwire.api.search_running");
             }
-            if (engine.getProgress().isBusy()) {
+            if (engine.getProgress().isBusy() || FpsTest.isUnderWay()) {
                 return Lang.get("hotwire.screen.still_switching");
             }
             BrokenModPlan plan = BrokenModRun.plan(engine, kept);
@@ -1171,7 +1171,8 @@ public class EngineApi implements HotwireApi {
     @Override
     public List<String> findCutOffSearch() {
         HotwireEngine engine = findEngine();
-        return engine == null || BrokenModRun.getCurrent() != null ? List.of() : BrokenModRun.findCutOff(engine);
+        return engine == null || BrokenModRun.getCurrent() != null || FpsTest.isUnderWay() ? List.of()
+                : BrokenModRun.findCutOff(engine);
     }
 
     @Override

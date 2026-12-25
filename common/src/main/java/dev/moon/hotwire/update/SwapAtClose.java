@@ -345,7 +345,7 @@ public final class SwapAtClose {
     public static List<String> getUnfinished(UpdateQueue queue) {
         return queue.getEntries().stream().filter(entry -> !entry.reason().isEmpty())
                 .map(entry -> entry.name() + " " + entry.toVersion() + " was not put in place: " + entry.reason()
-                        + " It is tried again at the next close; cancel it any time from Pending tasks.")
+                        + " It is tried again at the next close; cancel it any time in History.")
                 .toList();
     }
 

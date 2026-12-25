@@ -49,10 +49,14 @@ public final class Notices {
     }
 
     public static synchronized void show(Notice notice) {
-        if (notice.title().isBlank()) {
-            return;
+        if (!notice.title().isBlank()) {
+            remember(notice);
+            showForNow(notice);
         }
-        remember(notice);
+    }
+
+    /** Shows what is only true for the moment, so the history doesn't keep it. */
+    public static synchronized void showForNow(Notice notice) {
         List<Notice> next = new ArrayList<>(showing);
         int at = indexOf(next, notice.key());
         if (at >= 0) {

@@ -1,17 +1,22 @@
 package dev.moon.hotwire.ui.pages;
 
+import dev.moon.hotwire.config.Hotkeys;
 import dev.moon.hotwire.config.HotwireSettings;
 import dev.moon.hotwire.config.ProfileStore;
 import dev.moon.hotwire.switching.BestTimes;
 import dev.moon.hotwire.ui.CacheFill;
+import dev.moon.hotwire.ui.DoubledMod;
+import dev.moon.hotwire.ui.EarlierVersion;
 import dev.moon.hotwire.ui.Lang;
 import dev.moon.hotwire.ui.ModScreen;
 import dev.moon.hotwire.ui.ModScreenGame;
 import dev.moon.hotwire.ui.Root;
+import dev.moon.hotwire.ui.SwitchOutlook;
 import dev.moon.hotwire.ui.list.ModCatalog;
-import dev.moon.hotwire.ui.list.ModListModel;
 import dev.moon.hotwire.ui.list.ModListModel.Show;
+import dev.moon.hotwire.ui.list.ModListModel;
 import dev.moon.hotwire.ui.list.ModStatus;
+import dev.moon.hotwire.ui.panels.HotkeyPanel;
 import dev.moon.hotwire.ui.widgets.Canvas;
 import dev.moon.hotwire.ui.widgets.Colors;
 import dev.moon.hotwire.ui.widgets.DoubleClick;
@@ -37,6 +42,10 @@ import dev.moon.hotwire.ui.widgets.Tag;
 import dev.moon.hotwire.ui.widgets.Text;
 import dev.moon.hotwire.ui.widgets.TextField;
 import dev.moon.hotwire.update.UpdateOffer;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -65,11 +74,27 @@ public final class ModsPage implements ProfileMenu.Screen {
     private static final int COLUMNS = 2;
     private static final int COLUMN_GAP = 6;
     private static final int DETAILS = 190;
+    private static final int END_ROOM = 38;
 
     private static final int SMALL = 470;
+    private static final int BAR_WITH_ADD = 560;
+    private static final long OUTLOOK_PATIENCE = 200_000_000L;
     private static final int SHIFT = 1;
 
-    record ModRow(ModStatus mod, boolean child, String note, boolean deleted) {
+    record ModRow(ModStatus mod, boolean child, String note, boolean deleted, String hotkey, boolean update) {
+    }
+
+    /** The picked mods that are on and those that are off, as the sentence over the bar was asked about them. */
+    private record Picks(List<String> on, List<String> off) {
+        static final Picks NONE = new Picks(List.of(), List.of());
+
+        boolean isEmpty() {
+            return this.on.isEmpty() && this.off.isEmpty();
+        }
+
+        boolean isMixed() {
+            return !this.on.isEmpty() && !this.off.isEmpty();
+        }
     }
 
     record ModTiles(List<ModRow> mods, int columns) {
@@ -91,6 +116,9 @@ public final class ModsPage implements ProfileMenu.Screen {
     private boolean tiled;
 
     private boolean configurableOnly;
+    private boolean updatesOnly;
+    private Map<String, UpdateOffer> updates = Map.of();
+    private boolean updatesChecked;
     private boolean small;
     private boolean detailsOnHover;
 
@@ -106,21 +134,38 @@ public final class ModsPage implements ProfileMenu.Screen {
     private final ModScreenGame game;
     private final ModCatalog catalog;
     private final AheadRequests ahead;
+    private final Hotkeys hotkeys;
 
     private final Push show = Kit.push(Lang.get("hotwire.screen.view"), this::openShowMenu).menu();
 
     private final Text[] findTitles = new Text[2];
+    private final Text[] fpsTitles = new Text[2];
 
     private final Part[] findRows = new Part[2];
+    private static final DateTimeFormatter LAST_RAN = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM,
+            FormatStyle.SHORT).withZone(ZoneId.systemDefault());
+    private final @Nullable Part[] doubledRows = new Part[2];
+    private final @Nullable Text[] doubledTitles = new Text[2];
+    private List<DoubledMod> doubled = List.of();
 
     private final Text[] updateNotes = new Text[2];
     private String updateNote = Lang.get("hotwire.updates.check");
     private final Text counts = Kit.dim("");
     private final Text empty = Kit.dim("");
     private final Text pickedNote = Kit.dim("");
-    private final Push turnOff = Kit.push("", () -> this.switchPicked(false));
+    private final Push updatePicked = Kit.push("", this::updatePicked);
+    private final Push turnOff = Kit.lead("", () -> this.switchPicked(false));
     private final Push turnOn = Kit.lead("", () -> this.switchPicked(true));
+    private final Push switchBoth = Kit.lead("", this::switchBoth);
+    private final Push addMods;
     private final Drawer pickBar;
+
+    private final Text outlookWords = Kit.text("").lines(2);
+    private final Drawer outlookBar;
+    private Picks asked = Picks.NONE;
+    private long askedAt;
+    private @Nullable SwitchOutlook outlook;
+    private boolean narrow;
 
     private final Line detailsBody = Kit.column().pad(10, 10).gap(6).face(Palette.PANEL).backed();
     private final Drawer details;
@@ -147,6 +192,7 @@ public final class ModsPage implements ProfileMenu.Screen {
         this.catalog = game.getCatalog();
         this.model = new ModListModel(this.catalog);
         this.ahead = new AheadRequests(game);
+        this.hotkeys = store.getHotkeys();
         this.withSettings = game.getModsWithSettings();
         this.search = new TextField(Lang.get("hotwire.screen.search_typing"), this::onSearched, this::switchPicked,
                 screen::leave).clearable().typeToFocus().shortHint(Lang.get("hotwire.screen.search"));
@@ -165,9 +211,11 @@ public final class ModsPage implements ProfileMenu.Screen {
                 .across().mark(shown -> this.isMarked(shown.mod().id()));
         root.getMenus().add(this.popup);
 
-        this.pickBar = Kit.drawer(false, Kit.row(new Part().width(2), this.pickedNote, this.turnOff,
-                Kit.push(Lang.get("hotwire.screen.unpick_all"), this::unpickAll), this.turnOn).gap(6)
-                .cross(Line.Cross.CENTER), 0).hug().plain();
+        this.pickBar = Kit.drawer(false, Kit.row(new Part().width(2), this.pickedNote,
+                Kit.push(Lang.get("hotwire.screen.clear_picks"), this::unpickAll), this.updatePicked, this.turnOff,
+                this.turnOn, this.switchBoth).gap(6).cross(Line.Cross.CENTER), 0).hug().plain();
+        this.outlookBar = Kit.drawer(true, Kit.row(this.outlookWords).pad(2, 2), Text.HEIGHT + 4).plain();
+        this.addMods = Kit.push(Lang.get("hotwire.screen.add_mods"), screen::openStore).solid();
         this.detailsBody.grow(1);
         this.details = Kit.drawer(false, Kit.row(Kit.rule().width(1), this.detailsBody)
                 .cross(Line.Cross.STRETCH), DETAILS);
@@ -191,17 +239,19 @@ public final class ModsPage implements ProfileMenu.Screen {
         this.grid.glowTo(() -> header.getY() + header.getHeight());
         this.main = Kit.column(this.empty, this.rows, this.grid).pad(12, 0).gap(8).grow(1);
 
-        Line footer = Kit.column(Kit.row(Kit.row(Kit.centered(Kit.row(this.counts, this.pickBar)
-                .cross(Line.Cross.CENTER).pad(6, 2).shaded(), this.counts, this.pickBar, this.details))
-                .pad(12, 1).grow(1), SidePane.room(this.details)),
+        Line picks = Kit.column(this.outlookBar, Kit.row(this.counts.spare(), this.pickBar)
+                .cross(Line.Cross.CENTER)).cross(Line.Cross.CENTER).pad(6, 2).shaded()
+                .face(Palette.PANEL, this.pickBar::getOpened).backed();
+        Line footer = Kit.column(Kit.row(Kit.row(Kit.centered(picks, this.counts, this.pickBar, this.details),
+                this.addMods).gap(6).cross(Line.Cross.END).pad(12, 1).grow(1), SidePane.room(this.details)),
                 Kit.meter(() -> this.onPart)).cross(Line.Cross.STRETCH);
 
         Part page = new SidePane(Kit.column(new Part().height(2), header, Kit.row(this.main,
                 SidePane.room(this.details)).cross(Line.Cross.STRETCH).grow(1)).gap(8).cross(Line.Cross.STRETCH),
                 this.details);
 
-        this.rows.endRoom(24);
-        this.grid.endRoom(24);
+        this.rows.endRoom(END_ROOM);
+        this.grid.endRoom(END_ROOM);
         this.part = new Overlay(page, footer);
         this.headFindRows();
         this.refilter();
@@ -379,8 +429,29 @@ public final class ModsPage implements ProfileMenu.Screen {
 
     private void headFindRows() {
         BooleanSupplier wanted = () -> this.search.getText().isEmpty();
-        this.rows.head(this.makeFindRow(0), wanted);
-        this.grid.head(this.makeFindRow(1), wanted);
+        BooleanSupplier warned = () -> wanted.getAsBoolean() && !this.doubled.isEmpty();
+        this.rows.head(this.makeFindRow(0), wanted).alsoHead(this.makeDoubledRow(0), warned);
+        this.grid.head(this.makeFindRow(1), wanted).alsoHead(this.makeDoubledRow(1), warned);
+    }
+
+    private Part makeDoubledRow(int at) {
+        int side = this.small ? IconPixels.SMALL_LIST_BOX : IconPixels.LIST_BOX;
+        Text title = Kit.text(this.describeDoubled(), Palette.WARN);
+        this.doubledTitles[at] = title;
+        Part row = Kit.row(new IconTile("layout_columns", Palette.WARN).width(side).height(side),
+                Kit.column(title, Kit.dim(Lang.get("hotwire.doubled.row"))).gap(this.small ? 2 : 3).grow(1)).gap(8)
+                .pad(this.findIconInset(), 0).cross(Line.Cross.CENTER).press((button, modifiers) -> {
+                    if (button == 0) {
+                        this.screen.openDoubled();
+                    }
+                });
+        this.doubledRows[at] = row;
+        return row;
+    }
+
+    private String describeDoubled() {
+        return this.doubled.size() == 1 ? Lang.get("hotwire.doubled.notice_one", this.doubled.getFirst().name())
+                : Lang.get("hotwire.doubled.notice", this.doubled.size());
     }
 
     private Part makeFindRow(int at) {
@@ -405,12 +476,29 @@ public final class ModsPage implements ProfileMenu.Screen {
                     }
                 });
 
-        Part row = Kit.row(find, updates).gap(8).pad(this.findIconInset(), 0).cross(Line.Cross.CENTER);
+        Text measure = Kit.text(Lang.get("hotwire.fps.title"));
+        this.fpsTitles[at] = measure;
+        Part fps = Kit.row(new IconTile("fps", Palette.GOLD).width(side).height(side),
+                Kit.column(measure, Kit.dim(Lang.get("hotwire.fps.tile"))).gap(gap).grow(1)).gap(8)
+                .cross(Line.Cross.CENTER).width(0).grow(1).press((button, modifiers) -> {
+                    if (button == 0) {
+                        this.screen.openFpsTest(this.findPicked(true));
+                    }
+                });
+
+        Part row = Kit.row(find, fps, updates).gap(4).pad(this.findIconInset(), 0).cross(Line.Cross.CENTER);
         this.findRows[at] = row;
         return row;
     }
 
-    public void setUpdates(List<UpdateOffer> offers) {
+    public void setUpdates(List<UpdateOffer> offers, boolean checked) {
+        Map<String, UpdateOffer> now = new HashMap<>();
+        offers.forEach(offer -> now.put(offer.id(), offer));
+        if (!now.equals(this.updates) || checked != this.updatesChecked) {
+            this.updates = now;
+            this.updatesChecked = checked;
+            this.refilter();
+        }
         this.updateNote = offers.isEmpty() ? Lang.get("hotwire.updates.check") : CacheFill.describeUpdates(
                 offers.size(), offers.stream().mapToLong(UpdateOffer::size).sum());
         for (Text note : this.updateNotes) {
@@ -474,9 +562,10 @@ public final class ModsPage implements ProfileMenu.Screen {
         if (this.hasSettings(id)) {
             buttons.add(new Glyph("settings", Palette.TEXT, row::isHovered).kept()
                     .press((button, modifiers) -> this.openSettings(id)));
-        } else if (!mod.on() && this.game.canDelete(id)) {
+        }
+        if (this.game.canRemove(id)) {
             buttons.add(new Glyph("trash", Palette.BAD, row::isHovered)
-                    .press((button, modifiers) -> this.screen.confirmDelete(id, mod.name())));
+                    .press((button, modifiers) -> this.screen.confirmRemoval(List.of(id))));
         }
         buttons.add(new Star(id, row::isHovered).press((button, modifiers) -> this.toggleFavorite(id)));
         buttons.add(new Flip(() -> this.findShownState(mod), () -> this.toggle(mod)).power()
@@ -484,8 +573,16 @@ public final class ModsPage implements ProfileMenu.Screen {
                         || this.game.findRestartOnly().contains(id)))
                 .pending(() -> this.wishes.containsKey(id)).active(() -> this.canSwitch(id)));
 
-        Part aside = Kit.row(this.catalog.isProtected(id) ? Tag.ofAlwaysOn() : Kit.text(shown.note(), Palette.FAINT),
-                this.makeTags(mod, false)).gap(8).cross(Line.Cross.CENTER);
+        boolean always = this.catalog.isProtected(id) && !this.game.isRemovedAtClose(id);
+        Line aside = Kit.row(always ? Tag.ofAlwaysOn() : Kit.text(shown.note(), Palette.FAINT)).gap(8)
+                .cross(Line.Cross.CENTER);
+        if (shown.update()) {
+            aside.with(new Tag(Lang.get("hotwire.row.update"), Palette.PINK, Palette.PINK));
+        }
+        if (!shown.hotkey().isEmpty()) {
+            aside.with(new Tag(shown.hotkey(), Palette.DIM, Palette.DIM));
+        }
+        aside.with(this.makeTags(mod, false));
         row.with(picture, this.describe(mod, gap, row::isHovered),
                 aside.spare());
         buttons.forEach(row::with);
@@ -694,13 +791,26 @@ public final class ModsPage implements ProfileMenu.Screen {
                 .getEnvironmentOf(mod.id()))));
     }
 
+    private boolean canGoOffInGame(String id) {
+        return !this.catalog.isProtected(id) && !this.game.findRestartOnly().contains(id)
+                && !this.game.isRemovedAtClose(id);
+    }
+
     private boolean canSwitch(String id) {
         return !this.catalog.isProtected(id) && !this.catalog.isLocked(id);
     }
 
     private String describe(ModStatus mod) {
+        String said = this.describePlainly(mod);
+        return said.isEmpty() && this.doubled.stream().anyMatch(one -> one.id().equals(mod.id()))
+                ? Lang.get("hotwire.doubled.note") : said;
+    }
+
+    private String describePlainly(ModStatus mod) {
         String container = mod.container();
-        if (this.catalog.isProtected(mod.id())) {
+        if (this.game.isRemovedAtClose(mod.id())) {
+            return Lang.get("hotwire.row.removed_at_close");
+        } else if (this.catalog.isProtected(mod.id())) {
             return Lang.get("hotwire.row.always_on");
         } else if (this.catalog.isLocked(mod.id())) {
             return Lang.get("hotwire.row.locked");
@@ -788,6 +898,15 @@ public final class ModsPage implements ProfileMenu.Screen {
                 items.add(new Popup.Item(Lang.get("hotwire.screen.turn_on_count", on), Palette.TEXT,
                         idle ? () -> this.switchPicked(true) : null).icon("power"));
             }
+            List<String> removable = this.findRemovablePicks();
+            if (!removable.isEmpty()) {
+                items.add(new Popup.Item(Lang.get("hotwire.screen.remove_count", removable.size()), Palette.BAD,
+                        idle ? () -> this.screen.confirmRemoval(removable) : null).icon("trash"));
+            }
+            if (off > 0) {
+                items.add(new Popup.Item(Lang.get("hotwire.fps.menu_count", off), Palette.DIM,
+                        idle ? () -> this.screen.openFpsTest(this.findPicked(true)) : null).icon("fps"));
+            }
             items.add(new Popup.Item(Lang.get("hotwire.screen.unpick_all"), Palette.DIM, this::unpickAll)
                     .icon("dev_close"));
         } else {
@@ -802,13 +921,33 @@ public final class ModsPage implements ProfileMenu.Screen {
             items.add(new Popup.Item(Lang.get("hotwire.row.settings"), Palette.DIM, () -> this.openSettings(id))
                     .icon("settings"));
         }
+        UpdateOffer newer = this.updates.get(id);
+        if (newer != null) {
+            items.add(new Popup.Item(describeUpdate(newer), Palette.PINK,
+                    idle ? () -> this.game.updateFromStore(newer) : null).icon("updates"));
+        }
 
-        if (!mod.on() && this.game.canDelete(id)) {
-            items.add(new Popup.Item(Lang.get("hotwire.row.delete"), Palette.BAD,
-                    () -> this.screen.confirmDelete(id, mod.name())).icon("trash"));
+        if (this.game.isRemovedAtClose(id)) {
+            items.add(new Popup.Item(Lang.get("hotwire.row.keep"), Palette.TEXT,
+                    () -> this.game.keepMod(id)).icon("pending"));
+        } else if (this.game.canRemove(id)) {
+            items.add(new Popup.Item(Lang.get("hotwire.row.remove"), Palette.BAD,
+                    idle ? () -> this.screen.confirmRemoval(List.of(id)) : null).icon("trash"));
         }
         items.add(new Popup.Item(Lang.get(this.catalog.isFavorite(id) ? "hotwire.row.unfavorite"
                 : "hotwire.row.favorite"), Palette.DIM, () -> this.toggleFavorite(id)).icon("heart"));
+        if (this.canGoOffInGame(id)) {
+            items.add(new Popup.Item(HotkeyPanel.describeButton(this.hotkeys, Hotkeys.Target.ofMod(id)), Palette.DIM,
+                    () -> this.screen.askHotkey(Hotkeys.Target.ofMod(id))).icon("key"));
+        }
+        if (this.doubled.stream().anyMatch(one -> one.id().equals(id))) {
+            items.add(new Popup.Item(Lang.get("hotwire.doubled.menu"), Palette.WARN,
+                    idle ? this.screen::openDoubled : null).icon("layout_columns"));
+        }
+        for (EarlierVersion earlier : this.findWaysBack(id)) {
+            items.add(new Popup.Item(this.describe(earlier, mod), Palette.DIM,
+                    idle ? () -> this.screen.goBack(earlier) : null).icon("dev_history"));
+        }
         String project = this.game.findProjectOf(id);
         if (project != null) {
             items.add(new Popup.Item(Lang.get("hotwire.row.versions"), Palette.DIM,
@@ -817,13 +956,41 @@ public final class ModsPage implements ProfileMenu.Screen {
         }
         items.add(new Popup.Item(Lang.get("hotwire.find.with"), Palette.DIM,
                 idle && mod.on() ? () -> this.screen.openFindBroken(Set.of(id)) : null).icon("report"));
+        if (this.canGoOffInGame(id)) {
+            items.add(new Popup.Item(Lang.get("hotwire.fps.menu"), Palette.DIM,
+                    idle && mod.on() ? () -> this.screen.openFpsTest(Set.of(id)) : null).icon("fps"));
+        }
         Part row = Objects.requireNonNull(this.tiled ? this.tiles.get(id) : this.rows.find(id));
 
         this.popup.openAt(row.getPointerX() + 6, row.getPointerY() - 8, this.part.getX() + this.part.getWidth(),
                 this.part.getY() + this.part.getHeight(), items);
     }
 
-    private void unpickAll() {
+    private static String describeUpdate(UpdateOffer offer) {
+        return Lang.get("hotwire.row.update_to", shortenVersion(offer.newVersion()));
+    }
+
+    // To a version that is offered as an update there is a way already.
+    private List<EarlierVersion> findWaysBack(String id) {
+        UpdateOffer newer = this.updates.get(id);
+        String offered = newer == null ? "" : shortenVersion(newer.newVersion());
+        return this.game.findEarlierVersions(id).stream()
+                .filter(earlier -> !shortenVersion(earlier.version()).equals(offered)).toList();
+    }
+
+    // Two builds of a version under work often have the same number, and then only the day tells them apart.
+    private String describe(EarlierVersion earlier, ModStatus mod) {
+        String version = shortenVersion(earlier.version());
+        return version.equals(shortenVersion(mod.version()))
+                ? Lang.get("hotwire.go_back.to_of", version, LAST_RAN.format(Instant.ofEpochMilli(
+                        earlier.lastRanMillis()))) : Lang.get("hotwire.go_back.to", version);
+    }
+
+    private List<String> findRemovablePicks() {
+        return this.model.getPicked().stream().filter(this.game::canRemove).toList();
+    }
+
+    public void unpickAll() {
         this.model.clear();
         this.refilter();
     }
@@ -833,14 +1000,126 @@ public final class ModsPage implements ProfileMenu.Screen {
         this.refilter();
     }
 
+    private Picks findPicks() {
+        return new Picks(this.findPicked(true), this.findPicked(false));
+    }
+
+    // Enter does what the button at the end of the bar does.
     private void switchPicked() {
-        this.switchPicked(this.findPicked(true).isEmpty());
+        Picks picks = this.findPicks();
+        SwitchOutlook known = this.outlook;
+        if (!picks.isMixed()) {
+            this.switchPicked(picks.on().isEmpty());
+        } else if (known == null || known.possible()) {
+            this.switchBoth();
+        } else {
+            this.screen.showMessage(known.words(), false);
+        }
+    }
+
+    private void switchBoth() {
+        Picks picks = this.findPicks();
+        if (!picks.isMixed()) {
+            return;
+        }
+        if (!this.screen.isIdle()) {
+            this.screen.showMessage(Lang.get("hotwire.screen.still_switching"), false);
+            return;
+        }
+        picks.on().forEach(id -> this.wishes.put(id, false));
+        picks.off().forEach(id -> this.wishes.put(id, true));
+        this.unpickAll();
+        this.screen.switchBothAsking(picks.on(), picks.off());
+    }
+
+    private List<UpdateOffer> findPickedUpdates() {
+        return this.model.getPicked().stream().map(this.updates::get).filter(Objects::nonNull).toList();
+    }
+
+    private void updatePicked() {
+        List<UpdateOffer> offers = this.findPickedUpdates();
+        if (!this.screen.isIdle()) {
+            this.screen.showMessage(Lang.get("hotwire.screen.still_switching"), false);
+        } else if (!offers.isEmpty()) {
+            this.unpickAll();
+            this.game.updateAllFromStore(offers);
+        }
+    }
+
+    /** Has what switching the picked mods would do worked out, and shows it over the bar once it is known. */
+    private void askOutlook() {
+        Picks picks = this.findPicks();
+        if (picks.equals(this.asked)) {
+            return;
+        }
+        if (this.asked.isEmpty()) {
+            this.outlookWords.set("");
+        }
+        this.asked = picks;
+        this.askedAt = System.nanoTime();
+        this.outlook = null;
+        if (!picks.isEmpty()) {
+            this.game.findOutlook(picks.on(), picks.off()).whenComplete((found, error) -> {
+                if (picks.equals(this.asked)) {
+                    this.outlook = found == null ? new SwitchOutlook("", true) : found;
+                    this.outlookWords.set(this.outlook.words()).ink(this.outlook.possible() ? Palette.DIM
+                            : Palette.WARN);
+                    this.showBar();
+                }
+            });
+        }
+    }
+
+    /** How much higher the bar is by the words over it. */
+    public int findOutlookRoom() {
+        return this.outlookBar.isVisible() ? this.outlookBar.getHeight() : 0;
+    }
+
+    private void showBar() {
+        Picks picks = this.asked;
+        this.pickBar.open(!picks.isEmpty());
+        this.outlookBar.open(!picks.isEmpty() && !this.outlookWords.get().isEmpty());
+        if (picks.isEmpty()) {
+            return;
+        }
+        int forYou = this.model.getPickedForYou().size();
+        int chosen = picks.on().size() + picks.off().size() - forYou;
+        this.pickedNote.set(forYou == 0 || this.narrow ? Lang.get("hotwire.screen.picked", chosen)
+                : Lang.get("hotwire.screen.picked_with", chosen, forYou));
+        SwitchOutlook known = this.outlook;
+        boolean both = picks.isMixed() && (known == null || known.possible());
+        this.turnOff.label(Lang.get("hotwire.screen.turn_off_count", picks.on().size())).lead(picks.off().isEmpty())
+                .show(!both && !picks.on().isEmpty());
+        this.turnOn.label(Lang.get("hotwire.screen.turn_on_count", picks.off().size()))
+                .show(!both && !picks.off().isEmpty());
+        this.switchBoth.label(Lang.get("hotwire.screen.switch_count", picks.on().size() + picks.off().size()))
+                .show(both);
+        int newer = this.findPickedUpdates().size();
+        this.updatePicked.label(Lang.get("hotwire.updates.picked", newer)).show(newer > 0);
+    }
+
+    private void refreshBar(long nowNanos, int room, boolean idle) {
+        if (this.outlook == null && !this.asked.isEmpty() && nowNanos - this.askedAt > OUTLOOK_PATIENCE) {
+            this.outlookWords.set(Lang.get("hotwire.screen.outlook_asked")).ink(Palette.FAINT);
+            this.showBar();
+        }
+        boolean narrow = room < BAR_WITH_ADD;
+        if (narrow != this.narrow) {
+            this.narrow = narrow;
+            this.showBar();
+        }
+        this.outlookBar.setSize(Math.max(Text.HEIGHT, this.outlookWords.findHeight()) + 4);
+        for (Push button : new Push[] {this.updatePicked, this.turnOff, this.turnOn, this.switchBoth, this.addMods}) {
+            button.active(idle);
+        }
+        this.addMods.show(!narrow || !this.pickBar.isOpen());
     }
 
     public void refresh(long nowNanos) {
-        Part find = this.findRows[1];
-        if (find != null) {
-            this.tileMark.note(find);
+        for (Part first : new Part[] {this.findRows[1], this.doubledRows[1]}) {
+            if (first != null) {
+                this.tileMark.note(first);
+            }
         }
 
         if (this.game.isModsInColumns() != this.tiled) {
@@ -851,9 +1130,8 @@ public final class ModsPage implements ProfileMenu.Screen {
         boolean whole = this.details.isOpen() && wide > 0 && wide < SMALL;
         this.details.setSize(whole ? Math.max(DETAILS, wide) : DETAILS);
         this.main.show(!whole);
-        this.turnOff.active(idle);
-        this.turnOn.active(idle);
-        for (Text title : this.findTitles) {
+        this.refreshBar(nowNanos, wide - (this.details.isOpen() ? DETAILS : 0), idle);
+        for (Text title : new Text[] {this.findTitles[0], this.findTitles[1], this.fpsTitles[0], this.fpsTitles[1]}) {
             title.ink(idle ? Palette.TEXT : Palette.FAINT);
         }
         this.resizeRows();
@@ -928,11 +1206,13 @@ public final class ModsPage implements ProfileMenu.Screen {
             this.screen.showMessage(Lang.get("hotwire.screen.still_switching"), false);
             return;
         }
+        boolean told = this.outlook != null && this.findPicks().equals(this.asked);
         ids.forEach(id -> this.wishes.put(id, on));
-        this.model.clear();
-        this.refilter();
+        this.unpickAll();
         if (on) {
             this.screen.turnOnAsking(ids);
+        } else if (told) {
+            this.game.turnOff(ids);
         } else {
             this.screen.turnOffAsking(ids);
         }
@@ -946,6 +1226,7 @@ public final class ModsPage implements ProfileMenu.Screen {
         this.wishes.clear();
         this.model.onCatalogChanged();
         this.withSettings = this.game.getModsWithSettings();
+        this.asked = Picks.NONE;
         this.refilter();
     }
 
@@ -983,6 +1264,7 @@ public final class ModsPage implements ProfileMenu.Screen {
     public void resumeSearch(String typed) {
         if (!typed.isEmpty()) {
             this.search.setText(typed);
+            this.search.selectAll();
             this.onSearched(typed);
         }
     }
@@ -1024,6 +1306,12 @@ public final class ModsPage implements ProfileMenu.Screen {
         items.add(Popup.SEPARATOR);
         items.add(Popup.tick(Lang.get("hotwire.screen.show_libraries"), this.model.isShowingLibraries(),
                 this::toggleLibraries));
+        items.add(Popup.tick(Lang.get("hotwire.screen.updates_only"), this.updatesOnly, () -> {
+            this.updatesOnly = !this.updatesOnly;
+            this.grid.scrollToTop();
+            this.rows.scrollToTop();
+            this.refilter();
+        }));
         items.add(Popup.tick(Lang.get("hotwire.screen.configurable_only"), this.configurableOnly, () -> {
             this.configurableOnly = !this.configurableOnly;
             this.grid.scrollToTop();
@@ -1050,6 +1338,14 @@ public final class ModsPage implements ProfileMenu.Screen {
         this.refilter();
     }
 
+    public boolean isDetailOpen() {
+        return this.details.isOpen();
+    }
+
+    public void closeDetails() {
+        this.showDetails(null);
+    }
+
     private void showDetails(@Nullable String id) {
         this.detailed = id;
         this.fillDetails(true);
@@ -1057,6 +1353,9 @@ public final class ModsPage implements ProfileMenu.Screen {
 
     private void fillDetails(boolean anew) {
         int slot = this.findSlot(this.detailed);
+        if (slot >= 0 && this.shown.get(slot).deleted()) {
+            slot = -1;
+        }
         this.details.open(slot >= 0);
         if (slot < 0) {
             return;
@@ -1091,8 +1390,22 @@ public final class ModsPage implements ProfileMenu.Screen {
                 Kit.push(Lang.get("hotwire.row.settings"), () -> this.openSettings(id)).show(this.hasSettings(id)),
                 Kit.push(Lang.get(this.catalog.isFavorite(id) ? "hotwire.row.unfavorite" : "hotwire.row.favorite"),
                         () -> this.toggleFavorite(id)),
+                Kit.push(HotkeyPanel.describeButton(this.hotkeys, Hotkeys.Target.ofMod(id)),
+                        () -> this.screen.askHotkey(Hotkeys.Target.ofMod(id))).show(this.canGoOffInGame(id)),
                 Kit.lead(Lang.get(on ? "hotwire.screen.turn_off" : "hotwire.screen.turn_on"),
-                        () -> this.toggle(mod)).active(this.canSwitch(id)),
+                        () -> this.toggle(mod)).active(this.canSwitch(id)));
+        UpdateOffer newer = this.updates.get(id);
+        if (newer != null) {
+            this.detailsBody.with(Kit.push(describeUpdate(newer), () -> this.game.updateFromStore(newer))
+                    .ink(Palette.PINK));
+        }
+        this.findWaysBack(id).stream().limit(1).forEach(earlier -> this.detailsBody.with(
+                Kit.push(this.describe(earlier, mod), () -> this.screen.goBack(earlier))));
+        this.detailsBody.with(
+                Kit.push(Lang.get("hotwire.row.remove"), () -> this.screen.confirmRemoval(List.of(id)))
+                        .ink(Palette.BAD).show(this.game.canRemove(id)),
+                Kit.push(Lang.get("hotwire.row.keep"), () -> this.game.keepMod(id))
+                        .show(this.game.isRemovedAtClose(id)),
                 Kit.push(Lang.get("hotwire.button.close"), () -> this.showDetails(null)));
         if (anew) {
             this.detailsBody.rise();
@@ -1125,6 +1438,21 @@ public final class ModsPage implements ProfileMenu.Screen {
     }
 
     @Override
+    public void askHotkey(String profile) {
+        this.screen.askHotkey(Hotkeys.Target.ofProfile(profile));
+    }
+
+    @Override
+    public void shareProfile(String profile) {
+        this.screen.shareProfile(profile);
+    }
+
+    @Override
+    public void importProfile() {
+        this.screen.importProfile();
+    }
+
+    @Override
     public void applyProfile(String name, ProfileStore.ProfilePlan plan) {
         this.game.applyProfile(name, plan);
     }
@@ -1137,23 +1465,32 @@ public final class ModsPage implements ProfileMenu.Screen {
             byId.put(mod.id(), mod);
             all.add(mod.id());
         }
+        this.doubled = this.game.findDoubledMods();
+        for (Text title : this.doubledTitles) {
+            if (title != null) {
+                title.set(this.describeDoubled());
+            }
+        }
         List<String> relevant = this.model.filterRelevant(all);
         int on = (int) relevant.stream().filter(this.catalog::isOn).count();
         this.counts.set(Lang.get("hotwire.header.mods_on", on, relevant.size()));
         this.onPart = relevant.isEmpty() ? 0 : on / (float) relevant.size();
         List<ModRow> now = new ArrayList<>();
 
-        List<String> listed = this.configurableOnly ? relevant.stream().filter(this::hasSettings).toList() : relevant;
-        List<String> filtered = this.model.applyFilter(listed);
+        List<String> listed = this.updatesOnly ? all.stream().filter(id -> this.updates.containsKey(id)
+                && !this.catalog.isHidden(id)).toList() : relevant;
+        List<String> filtered = this.model.applyFilter(this.configurableOnly
+                ? listed.stream().filter(this::hasSettings).toList() : listed);
 
         for (String id : this.tiled ? filtered : this.model.group(filtered)) {
             ModStatus mod = Objects.requireNonNull(byId.get(id));
-            now.add(new ModRow(mod, !this.tiled && this.model.findGroupedUnder(id) != null, this.describe(mod), false));
+            now.add(new ModRow(mod, !this.tiled && this.model.findGroupedUnder(id) != null, this.describe(mod), false,
+                    HotkeyPanel.describe(this.hotkeys.find(Hotkeys.Target.ofMod(id))), this.updates.containsKey(id)));
         }
 
         String sought = this.search.getText().toLowerCase(java.util.Locale.ROOT);
         for (ModStatus gone : this.game.getDeletedMods()) {
-            if (this.model.getShowing() != Show.ALL || byId.containsKey(gone.id())
+            if (this.model.getShowing() != Show.ALL || this.updatesOnly || byId.containsKey(gone.id())
                     || !gone.name().toLowerCase(java.util.Locale.ROOT).contains(sought)
                     || (gone.library() && !this.model.isShowingLibraries())) {
                 continue;
@@ -1165,24 +1502,21 @@ public final class ModsPage implements ProfileMenu.Screen {
                     at = slot + 1;
                 }
             }
-            now.add(at, new ModRow(gone, false, Lang.get("hotwire.row.deleted"), true));
+            now.add(at, new ModRow(gone, false, Lang.get("hotwire.row.removed"), true, "", false));
         }
         this.shown = now;
         this.filled++;
         this.rows.set(now);
         String filter = this.search.getText();
-        this.empty.set(filter.isEmpty() ? Lang.get("hotwire.list.nothing") : Lang.get("hotwire.list.no_match", filter))
-                .show(now.isEmpty());
+        String nothing = Lang.get("hotwire.list.nothing");
+        if (this.updatesOnly && listed.isEmpty()) {
+            nothing = Lang.get(this.updatesChecked ? "hotwire.updates.none" : "hotwire.updates.asking");
+        }
+        this.empty.set(filter.isEmpty() || (this.updatesOnly && listed.isEmpty()) ? nothing
+                : Lang.get("hotwire.list.no_match", filter)).show(now.isEmpty());
         this.profiles.refresh(this.filterForProfiles(relevant), this.catalog::isOn);
-        int picked = this.model.getPicked().size();
-        int forYou = this.model.getPickedForYou().size();
-        this.pickedNote.set(forYou == 0 ? Lang.get("hotwire.screen.picked", picked)
-                : Lang.get("hotwire.screen.picked_with", picked - forYou, forYou));
-        int off = this.findPicked(true).size();
-        int ons = this.findPicked(false).size();
-        this.turnOff.label(Lang.get("hotwire.screen.turn_off_count", off)).show(off > 0);
-        this.turnOn.label(Lang.get("hotwire.screen.turn_on_count", ons)).show(ons > 0);
-        this.pickBar.open(picked > 0);
+        this.askOutlook();
+        this.showBar();
         this.fillDetails(false);
     }
 }

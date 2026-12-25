@@ -50,6 +50,7 @@ public final class FirstMenu {
         OpenKey.noteHome();
         StartWatch.reachMenu();
         HotwireClient.onTitleScreen();
+        HotwireClient.getEngine().onFirstMenu();
         CrashNotice.showIfDue();
         UrgentNotice.showIfDue();
 

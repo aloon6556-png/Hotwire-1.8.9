@@ -2,6 +2,7 @@ package dev.moon.hotwire.ui.widgets;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.DoubleSupplier;
 
 public final class Line extends Part {
     public enum Cross { START, CENTER, END, STRETCH }
@@ -20,6 +21,7 @@ public final class Line extends Part {
     private int padX;
     private int padY;
     private int face;
+    private DoubleSupplier faceShown = () -> 1;
     private boolean backed;
     private boolean shaded;
     private boolean seeThrough;
@@ -85,6 +87,12 @@ public final class Line extends Part {
         return this;
     }
 
+    /** A face that comes and goes with something else. */
+    public Line face(int argb, DoubleSupplier shown) {
+        this.faceShown = shown;
+        return this.face(argb);
+    }
+
     public Line backed() {
         this.backed = true;
         return this;
@@ -96,13 +104,14 @@ public final class Line extends Part {
             Shapes.shadeOverList(canvas, this.getX(), this.getY(), this.getX() + this.getWidth(),
                     this.getY() + this.getHeight(), alpha);
         }
-        if (this.face != 0) {
+        float shown = this.face == 0 ? 0 : alpha * (float) this.faceShown.getAsDouble();
+        if (shown > 0) {
             if (this.backed) {
                 Palette.backing(canvas, this.getX(), this.getY(), this.getX() + this.getWidth(),
-                        this.getY() + this.getHeight(), alpha);
+                        this.getY() + this.getHeight(), shown);
             }
             Palette.panel(canvas, this.getX(), this.getY(), this.getX() + this.getWidth(),
-                    this.getY() + this.getHeight(), this.face, alpha);
+                    this.getY() + this.getHeight(), this.face, shown);
         }
     }
 

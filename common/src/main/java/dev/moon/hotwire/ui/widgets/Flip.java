@@ -141,6 +141,11 @@ public final class Flip extends Part {
     }
 
     @Override
+    protected boolean isStop() {
+        return this.active;
+    }
+
+    @Override
     protected boolean onClick(double px, double py, int button) {
         if (this.active && button == 0) {
             Clicks.play();

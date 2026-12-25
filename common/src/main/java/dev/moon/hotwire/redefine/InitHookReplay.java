@@ -740,7 +740,8 @@ public final class InitHookReplay {
             }
             for (AbstractInsnNode insn : method.instructions) {
                 if (insn instanceof MethodInsnNode call && call.owner.equals(node.name) && isHandler(call.desc)) {
-                    calls.putIfAbsent(ChangedStatics.makeKey(call.name) + call.desc, new Site(findMoment(method.name), call));
+                    calls.putIfAbsent(ChangedStatics.makeKey(call.name) + call.desc,
+                            new Site(findMoment(method.name), call));
                 }
             }
         }
@@ -799,7 +800,7 @@ public final class InitHookReplay {
                 int local = captured[index - callback - 1];
                 recomputed.add(local);
                 loads.add(new VarInsnNode(arguments[index].getOpcode(Opcodes.ILOAD), local));
-            } else if (index < callback && moment != null && arguments[index].getSort() >= Type.ARRAY
+            } else if (index < callback && moment != null
                     && StartArguments.has(node.name + "." + site.moment() + moment.desc, index)) {
                 loads.add((handler.access & Opcodes.ACC_STATIC) != 0 ? new InsnNode(Opcodes.ACONST_NULL)
                         : new VarInsnNode(Opcodes.ALOAD, 0));
@@ -807,7 +808,7 @@ public final class InitHookReplay {
                 loads.add(new LdcInsnNode(index));
                 loads.add(new MethodInsnNode(Opcodes.INVOKESTATIC, START_ARGUMENTS, "get",
                         "(Ljava/lang/Object;Ljava/lang/String;I)Ljava/lang/Object;", false));
-                loads.add(new TypeInsnNode(Opcodes.CHECKCAST, arguments[index].getInternalName()));
+                castLoaded(loads, arguments[index]);
             } else {
                 why.append("argument ").append(index).append(" (").append(arguments[index].getClassName())
                         .append(") is read and no final field of the ")
@@ -837,6 +838,21 @@ public final class InitHookReplay {
         insns.add(loads);
         insns.add(new MethodInsnNode(call.getOpcode(), call.owner, call.name, call.desc, call.itf));
         return insns;
+    }
+
+    private static void castLoaded(InsnList loads, Type type) {
+        if (type.getSort() >= Type.ARRAY) {
+            loads.add(new TypeInsnNode(Opcodes.CHECKCAST, type.getInternalName()));
+            return;
+        }
+        String boxed = switch (type.getSort()) {
+            case Type.BOOLEAN -> "java/lang/Boolean";
+            case Type.CHAR -> "java/lang/Character";
+            default -> "java/lang/Number";
+        };
+        loads.add(new TypeInsnNode(Opcodes.CHECKCAST, boxed));
+        loads.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, boxed, type.getClassName() + "Value",
+                "()" + type.getDescriptor(), false));
     }
 
     private static int @Nullable [] findCapturedSlots(MethodInsnNode call, int count) {

@@ -157,6 +157,11 @@ public final class Push extends Part {
     }
 
     @Override
+    protected boolean isStop() {
+        return this.active;
+    }
+
+    @Override
     protected boolean onClick(double px, double py, int button) {
         this.down = this.active && button == 0;
         this.dragX = px;

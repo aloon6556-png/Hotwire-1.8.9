@@ -17,6 +17,8 @@ public abstract class RootScreen extends Screen {
 
     private static final float FADE_SPEED = 8;
     private static final double WHEEL_NOTCH = 120;
+    private static final int SIDE_BACK = 3;
+    private static final int SIDE_FORWARD = 4;
 
     private boolean drawn;
 
@@ -70,6 +72,10 @@ public abstract class RootScreen extends Screen {
 
     protected boolean onKeyLeft(int key, int modifiers) {
         return false;
+    }
+
+    /** One of the two buttons at the side of a mouse. */
+    protected void onSideButton(boolean back) {
     }
 
     @Override
@@ -159,6 +165,10 @@ public abstract class RootScreen extends Screen {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) {
+        if (button == SIDE_BACK || button == SIDE_FORWARD) {
+            this.onSideButton(button == SIDE_BACK);
+            return;
+        }
         int modifiers = findModifiers() & 3;
         if (!this.getRoot().click(this.findEventX(), this.findEventY(), button, modifiers)) {
             super.mouseClicked(mouseX, mouseY, button);
@@ -195,6 +205,9 @@ public abstract class RootScreen extends Screen {
     @Override
     protected void keyPressed(char typed, int key) {
         int code = Keys.toModern(key);
+        if (Keyboard.isRepeatEvent() && this.getRoot().isHeldFromPress(code)) {
+            return;
+        }
         int modifiers = findModifiers();
         boolean taken = code != Keys.UNKNOWN
                 && (this.getRoot().pressKey(code, modifiers) || this.onKeyLeft(code, modifiers));

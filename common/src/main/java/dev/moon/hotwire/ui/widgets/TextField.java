@@ -14,6 +14,8 @@ public final class TextField extends Element {
     static final int DELETE = 261;
     static final int RIGHT = 262;
     static final int LEFT = 263;
+    public static final int DOWN = 264;
+    public static final int UP = 265;
     static final int HOME = 268;
     static final int END = 269;
     static final int KEY_A = 65;
@@ -153,6 +155,21 @@ public final class TextField extends Element {
         this.anchor = this.cursor;
     }
 
+    /** Marks the whole text, so that what is typed next takes its place. */
+    public void selectAll() {
+        this.anchor = 0;
+        this.cursor = this.text.length();
+    }
+
+    /** Whether this letter was pressed with Ctrl, or with Cmd on a Mac. */
+    public static boolean isShortcut(char letter, int key, int modifiers) {
+        return key == letter && (modifiers & SHORTCUT) != 0;
+    }
+
+    public static String nameShortcut(char letter) {
+        return (SHORTCUT == SUPER ? "Cmd+" : "Ctrl+") + letter;
+    }
+
     @Override
     public void step(float dt) {
         this.clock += dt;
@@ -174,6 +191,11 @@ public final class TextField extends Element {
         this.selectFrom.step(dt);
         this.selectTo.step(dt);
         super.step(dt);
+    }
+
+    @Override
+    protected boolean isStop() {
+        return true;
     }
 
     @Override
@@ -221,7 +243,8 @@ public final class TextField extends Element {
             return false;
         }
 
-        if (this.typeToFocus && !this.clicked && key != ENTER && key != ESCAPE) {
+        // A text that is marked can be worked on without a click into the field first.
+        if (this.typeToFocus && !this.clicked && key != ENTER && key != ESCAPE && this.cursor == this.anchor) {
             return false;
         }
         boolean shift = (modifiers & SHIFT) != 0;
@@ -236,8 +259,14 @@ public final class TextField extends Element {
                 this.clicked = false;
                 this.onEscape.run();
             }
-            case BACKSPACE -> this.erase(-1, control);
-            case DELETE -> this.erase(1, control);
+            case BACKSPACE -> {
+                this.clicked = true;
+                this.erase(-1, control);
+            }
+            case DELETE -> {
+                this.clicked = true;
+                this.erase(1, control);
+            }
             case LEFT -> this.move(control ? this.findWordEdge(-1) : this.stepFrom(this.cursor, -1), shift);
             case RIGHT -> this.move(control ? this.findWordEdge(1) : this.stepFrom(this.cursor, 1), shift);
             case HOME -> this.move(0, shift);
@@ -246,8 +275,7 @@ public final class TextField extends Element {
                 if (!control) {
                     return false;
                 }
-                this.anchor = 0;
-                this.cursor = this.text.length();
+                this.selectAll();
             }
 
             case KEY_C, KEY_X -> {
@@ -275,6 +303,7 @@ public final class TextField extends Element {
     }
 
     private void move(int to, boolean extend) {
+        this.clicked = true;
         this.cursor = Math.max(0, Math.min(this.text.length(), to));
         if (!extend) {
             this.anchor = this.cursor;

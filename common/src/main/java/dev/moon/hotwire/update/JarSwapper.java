@@ -400,6 +400,10 @@ public final class JarSwapper {
         return replaced.resolveSibling("taken-out");
     }
 
+    static Path findJarsForBin(Path replaced) {
+        return findRemovedJars(replaced).resolve("for-the-bin");
+    }
+
     static boolean revert(UpdateQueue queue, Path mods, Path replaced) throws IOException {
         List<UpdateQueue.AppliedJar> reverts = queue.getReverts();
         if (reverts.isEmpty()) {
@@ -467,11 +471,12 @@ public final class JarSwapper {
                         print(file + " is not a jar of the mods folder; left");
                     } else if (Files.exists(jar) && removal && isPlaced(queue, mods, jar)) {
                         print(file + " was put in at this close; it stays");
-                    } else if (Files.exists(jar) && removal) {
-                        Path out = findRemovedJars(replaced);
+                    } else if (removal && (Files.exists(jar) || Files.exists(mods.resolve(file + DISABLED)))) {
+                        Path there = Files.exists(jar) ? jar : mods.resolve(file + DISABLED);
+                        Path out = findJarsForBin(replaced);
                         Files.createDirectories(out);
-                        setAside(jar, out.resolve(file), new ArrayList<>());
-                        print(file + " left the mods folder for " + out);
+                        setAside(there, out.resolve(file), new ArrayList<>());
+                        print(there.getFileName() + " left the mods folder for " + out);
                     } else if (Files.exists(jar) && !Files.exists(mods.resolve(file + DISABLED))) {
                         Files.move(jar, mods.resolve(file + DISABLED));
                         print(file + " is off: it has the off mark now");

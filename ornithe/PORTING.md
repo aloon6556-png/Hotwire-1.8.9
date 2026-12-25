@@ -17,9 +17,9 @@ this folder or its jar.
 
     JAVA_HOME=<a JDK 25> ./gradlew build      # in this folder
 
-The jar is `build/libs/hotwire-<version>+mc1.8.9.unofficial.jar`. If `meta.ornithemc.net` does not answer, run it
-again. The game that Gradle compiles against also has the dedicated server's members, and the client's jar does not:
-look for missing references against the shipped client jar before using a build.
+The jar is `build/libs/hotwire-<version>+mc1.8.9.unofficial.<port_build>.jar`. If `meta.ornithemc.net` does not
+answer, run it again. The game that Gradle compiles against also has the dedicated server's members, and the client's
+jar does not: look for missing references against the shipped client jar before using a build.
 
 ## What must stay as it is
 
@@ -36,9 +36,9 @@ OneConfig has a page of its own for Hotwire. It finds it by the mod id `hotwire`
   server Hotwire leaves it instead, and the conflict finder says so and asks each time
   (`BrokenModRun.allowWorldReopen`).
 - **Kept off over a restart**, a mod comes back by being added, not by being turned on. Then these only come at the
-  next start: Async Logger and PolyPlus (they set themselves up before the game does), SoundFix, Sarcio,
-  MinecraftCapes (its hook wants the arguments of the player model's constructor) and Windows Priority Boost (see JNA
-  below).
+  next start: Async Logger and PolyPlus (they set themselves up before the game does), SoundFix, Sarcio and Windows
+  Priority Boost (see JNA below). MinecraftCapes comes with the world reopened, as its hook wants the arguments of the
+  player model's constructor (`InitHookReplay`, and see the trap below).
 - Shader packs go to Cera, where the original asks Iris (`PackFolders`, `ProfileLookSide`).
 - 1.8.9 has no data packs and no core shaders: those pages are left out. It has no tinyfd either. Pylon carries SDL 3,
   so the file window, the crash box (`Dialogs`) and files dropped onto the window (`FileDrops`) are SDL's, as on 26.3.
@@ -49,8 +49,70 @@ OneConfig has a page of its own for Hotwire. It finds it by the mod id `hotwire`
   in a shared world) are not ported, and the page of players stays hidden.
 - Problems are written to `hotwire/reports` only. The sender of the original is never made.
 
+## What this port has on top of the original
+
+- **Any mod can be removed** (`ModDeletes`, `RemovalPlan`, `DeletePanel`). The jar goes to the Recycle Bin. A mod that
+  does not go off while the game runs is removed as the game closes (`PendingChange.RemovedAtClose`, `JarSwapper`),
+  and "Keep it" takes that back until then.
+- **Doubled mods** (`DoubledMods`, `DoubledPanel`): every mod with two jars in the folder, which one runs, and the way
+  to the other. The player is told once for each set of jars.
+- **Going back a version** (`EarlierVersions`): the last two jars of each mod that ran are kept in
+  `hotwire/earlier` beside the mods folder, as hard links, so they take no room as long as the mods folder has them.
+  512 MB at most. The version that was left is not offered as an update again (`UpdateCheck.ignoreLeft`).
+- **Watched folder** (`WatchedJars`, two settings under "Updates and cache"): a new jar in it is offered, or goes in by
+  itself. The game reads a copy, so the folder's jar can be built again.
+- **Hotkeys** for mods and profiles (`Hotkeys`, `HotkeySwitches`, `KeyBindingMixin`), kept in
+  `config/hotwire/hotkeys.json`. They only work while playing, and never switch two things at once.
+- **Sharing a profile** (`ProfileCode`, `ProfileShares`): a word with a checksum that names Modrinth projects, no jars
+  and no links. What is read back is checked piece by piece, and every mod is looked up and checked like one from the
+  store. Mods that need the world reopened share one reopening.
+- **FPS test** (`FpsRun`, `FpsFigures`, `FpsPanel`): one mod after the other goes off and comes back, and each stretch
+  without it is held against the ones before and after. A stretch is the fastest quarter of two seconds, as other
+  programs only ever slow the game down. How far the stretches with everything on are apart says what is chance. A mod
+  that stands out goes off four to six times more in a row, and is only named where the better half of those stretches
+  and each one against its own neighbours both say so. With other programs at work the test finds less, but names no
+  wrong ones, and the window says from which share on a cost would have shown. Mods are off only for the test
+  (`BrokenModRun.isUnderWay`), and `FrameLimit` lifts the frame limit and VSync without a change to the options.
+- **The controls of OneClient's own Hotwire page** in Hotwire's menu: arrows and the side buttons of the mouse
+  (`PageTrail`, `NavSign`), Ctrl+K, and Tab with Space (`TabWalk`; a part that takes a click says so by `isStop`).
+  The menu opens where it was closed, for as long as `RememberPage` says. Ticked mods can go both ways in one switch
+  (`SwitchRequests.switchBoth`), which is told and undone as one, and the bar says beforehand what will happen:
+  `ApiChanges.findOutlook` asks the planner that OneClient's page asks too.
+
+## Changes in the author's part that are not about 1.8.9
+
+- A mod whose adding failed left its libraries hidden, also those the game itself uses: `FailedAddJars` only hides
+  what the game hasn't loaded from elsewhere.
+- `ModManifestParser.KNOWN_BREAKS` names pairs that stop the game from starting though neither says so: Legacy LWJGL3
+  and PolyCompose. Every way in asks it.
+- A mod removed in this session counted as installed when it was picked again (`AddSupport.isInstalledJar`).
+- `FrameClock` counted every frame as 1/240 of a second or more. At the thousands of frames that 1.8.9 draws in a
+  second, a card meant to stay for nine seconds was gone after half of one. Frames that short now add up first.
+- A profile switch that needed the world reopened stopped halfway, and a mod that was off at the start was not brought
+  back by a profile (`HotwireEngine.finishProfile`, `SwitchRequests.runPlan`).
+- Letters typed on a page without a search field went into the hidden one of the Mods page, so the key that opens the
+  menu didn't close it there (`ModScreen.findSearchOf`).
+- A message card left out every sentence after the first when there was a hint, and showed two lines of that one at
+  most (`NoticeBar`). Several mods that come back at once are told as one (`SwitchRequests.tellAsOne`).
+- What needs an answer was put to a menu that had been closed meanwhile, as when a profile makes the game leave a
+  server, and nobody saw it. It is said as a message then (`SwitchRequests.findShown`).
+- The texts of the Report page lay on top of each other in a small window. It scrolls there now (`ReportPage`).
+
 ## Traps found on the way
 
+- 1.8.9 keeps its entity renderers in maps, and what a player model was made with is in none of its fields.
+  `PlayerModelMixin` and `PlayerRendererMixin` note the arguments down (`StartArguments`), and
+  `GameClasses.findLongLived` hands on the renderers. Without both, `InitHookReplay` can't make up for the constructor
+  hook of a mod that comes in later, such as MinecraftCapes.
+- Pylon wraps Mixin's transformer in one of its own that nothing can look into, so `TransformerChain` found no Mixin to
+  stand behind. A new version with a mixin or an accessor that the running one lacks then ended in Mixin's
+  `IllegalClassLoadError` and had to wait for the close. `TransformerChain.linkBefore` stands before Pylon's instead.
+- Mods move the end of the FPS slider far beyond 260, so no fixed number means "unlimited": the frame limit of the FPS
+  test was 260 at first and held the game at just that.
+- The FPS test and Dynamic FPS ask `Display.isActive`: a game that is not in front is not measured.
+- Dynamic FPS holds the game at 15 frames when nobody has moved for five minutes, and the FPS test asks for just that.
+  `FrameLimitMixin` wraps the whole method, so that it has the last word on the limit. Mixin looks up the places of all
+  injections before it puts the first one in, so one at `RETURN` never sees the return that another mod adds.
 - OneClient's `.minecraft/mods/<cluster>` is a junction, and Knot knows the real paths. Compare jars by
   `KnotInternals.findOnClassPath`.
 - Windows renames no jar that a `ZipFile` holds open: `ClassFacts.letGo`.

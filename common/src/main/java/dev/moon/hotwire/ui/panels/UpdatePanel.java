@@ -10,19 +10,46 @@ import dev.moon.hotwire.update.UpdateMethod;
 import dev.moon.hotwire.update.UpdatePreview;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 
 public final class UpdatePanel extends JarSheet<UpdatePreview> {
+    /** Why another jar of a mod goes in, as its words are not the same. */
+    public enum Reason {
+        UPDATE("hotwire.update"), GO_BACK("hotwire.go_back"), OTHER_COPY("hotwire.other_copy");
+
+        private final String words;
+
+        Reason(String words) {
+            this.words = words;
+        }
+
+        private String get(String end) {
+            return Lang.get(this.words + end);
+        }
+    }
+
     private static final int MOST_LINES = 8;
     private static final int CARD = 0x14FFFFFF;
 
     private final BiConsumer<Path, UpdateMethod> onUpdate;
+    private Reason reason = Reason.UPDATE;
 
     @SuppressWarnings("this-escape")
     public UpdatePanel(BiConsumer<Path, UpdateMethod> onUpdate, Runnable onChange, Runnable onCancel) {
         super(420, onChange, onCancel);
         this.onUpdate = onUpdate;
         this.setMark(ModScreen.Icons.UPDATES, null);
+    }
+
+    @Override
+    public void read(Path jar, CompletableFuture<UpdatePreview> dryRun, boolean picked) {
+        this.read(jar, dryRun, picked, Reason.UPDATE);
+    }
+
+    public void read(Path jar, CompletableFuture<UpdatePreview> dryRun, boolean picked, Reason why) {
+        this.reason = why;
+        super.read(jar, dryRun, picked);
     }
 
     @Override
@@ -45,20 +72,23 @@ public final class UpdatePanel extends JarSheet<UpdatePreview> {
     }
 
     private void refuse(String name, String why) {
-        this.title.set(Lang.get("hotwire.update.lead.refused") + name).ink(Palette.BAD);
+        this.title.set(this.reason.get(".lead.refused") + name).ink(Palette.BAD);
         this.body.with(Kit.text(why).wrap());
         this.setButtons(null);
     }
 
     private void fillReady(UpdatePreview.Ready ready, Path jar) {
         boolean now = ready.method() == UpdateMethod.IN_PLACE;
-        this.title.set(Lang.get("hotwire.update.lead.update") + ready.name()).ink(Palette.TEXT);
+        this.title.set(this.reason.get(".lead.update") + ready.name()).ink(Palette.TEXT);
 
         this.body.with(makeCard(ready, Lang.get("hotwire.update.installed"), ready.installedVersion(), Palette.BAD),
                 Kit.row(Kit.space(), Kit.dim("↓"), Kit.space()),
                 makeCard(ready, ready.fileName(), ready.newVersion(), Palette.GOOD), new Part().height(2),
-                Kit.text(Lang.get(now ? "hotwire.update.when.now" : "hotwire.update.when.restart"),
+                Kit.text(this.reason.get(now ? ".when.now" : ".when.restart"),
                         now ? Palette.ON : Palette.BAD).wrap());
+        if (this.reason == Reason.GO_BACK) {
+            this.body.with(Kit.dim(Lang.get("hotwire.go_back.not_offered", ready.installedVersion())).wrap());
+        }
         List<String> lines = ready.lines();
 
         boolean more = lines.size() > MOST_LINES;
@@ -66,7 +96,7 @@ public final class UpdatePanel extends JarSheet<UpdatePreview> {
         if (more) {
             this.body.with(Kit.dim(Lang.get("hotwire.panel.more_in_log")));
         }
-        this.setButtons(Kit.lead(Lang.get(now ? "hotwire.update.button.now" : "hotwire.update.button.restart"),
+        this.setButtons(Kit.lead(this.reason.get(now ? ".button.now" : ".button.restart"),
                 () -> this.onUpdate.accept(jar, ready.method())));
     }
 

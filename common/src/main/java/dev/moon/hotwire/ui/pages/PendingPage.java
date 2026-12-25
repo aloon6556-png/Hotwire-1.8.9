@@ -87,7 +87,8 @@ public final class PendingPage {
         }
         this.cleanUpAll.show(changes.stream().anyMatch(PendingChange.Revertable.class::isInstance));
         this.waiting = changes.stream().filter(change -> change instanceof PendingChange.Update
-                || change instanceof PendingChange.OffAtStart).toList();
+                || change instanceof PendingChange.OffAtStart || change instanceof PendingChange.RemovedAtClose)
+                .toList();
         this.closeGame.show(!this.waiting.isEmpty());
     }
 
@@ -101,6 +102,7 @@ public final class PendingPage {
     private enum Kind {
         UPDATES(PendingChange.Update.class, "hotwire.pending.kind.updates", false),
         OFF(PendingChange.OffAtStart.class, "hotwire.pending.kind.off", false),
+        REMOVED(PendingChange.RemovedAtClose.class, "hotwire.pending.kind.removed", false),
         ADDED(PendingChange.Copied.class, "hotwire.pending.kind.added", true),
         EARLIER(PendingChange.Revertable.class, "hotwire.pending.kind.earlier", true);
 
@@ -131,6 +133,7 @@ public final class PendingPage {
             case PendingChange.Update update -> Lang.get("hotwire.button.cancel");
             case PendingChange.Copied copied -> Lang.get("hotwire.pending.undo");
             case PendingChange.OffAtStart off -> Lang.get("hotwire.pending.undo");
+            case PendingChange.RemovedAtClose removed -> Lang.get("hotwire.row.keep");
             case PendingChange.Revertable back -> Lang.get("hotwire.pending.revert", back.oldVersion());
         };
     }
@@ -152,6 +155,8 @@ public final class PendingPage {
                     : Lang.get("hotwire.pending.update_replacing", update.newJar(), update.oldJar());
             case PendingChange.Copied copied -> Lang.get("hotwire.pending.copied", copied.jar());
             case PendingChange.OffAtStart off -> Lang.get("hotwire.pending.off_at_start");
+            case PendingChange.RemovedAtClose removed -> Lang.get("hotwire.pending.removed_at_close",
+                    String.join(", ", removed.jars()));
             case PendingChange.Revertable back -> Lang.get("hotwire.pending.revertable", back.oldVersion());
         };
     }

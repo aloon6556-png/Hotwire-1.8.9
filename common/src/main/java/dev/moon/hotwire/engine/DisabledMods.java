@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -201,8 +202,7 @@ public final class DisabledMods {
             jar = DisabledJars.rename(disabledJar);
         } catch (IOException e) {
             LOGGER.warn("[Hotwire] {} could not get its name back for its add", disabledJar.getFileName(), e);
-            this.say.accept(Lang.get("hotwire.switch.brought_back_failed", this.installed.nameOf(id),
-                    e.getMessage()), true);
+            this.say.accept(Lang.get("hotwire.switch.not_renamed", this.installed.nameOf(id), e.getMessage()), true);
             ended.complete(new ModAdder.Result.Refused(String.valueOf(e.getMessage())));
             return ended;
         }
@@ -234,8 +234,8 @@ public final class DisabledMods {
             jar = DisabledJars.rename(disabledJar);
         } catch (IOException e) {
             LOGGER.warn("[Hotwire] {} could not get its name back for its add", disabledJar.getFileName(), e);
-            return new ModAdder.Result.Refused(Lang.get("hotwire.switch.brought_back_failed",
-                    this.installed.nameOf(id), e.getMessage()));
+            return new ModAdder.Result.Refused(Lang.get("hotwire.switch.not_renamed", this.installed.nameOf(id),
+                    e.getMessage()));
         }
         ModAdder.Result result = add.apply(jar);
         if (result instanceof ModAdder.Result.Added) {
@@ -356,6 +356,16 @@ public final class DisabledMods {
         }
     }
 
+    /** The jars of a mod beside the one that ran, wherever their names stand now. */
+    List<Path> findDoubles(String id) {
+        return this.installed.getDoublesOf(id).stream().map(DisabledJars::findNow).filter(Objects::nonNull).toList();
+    }
+
+    void forgetDoubles(String id) {
+        this.doubleJars.forget(id);
+        this.installed.forgetDoublesOf(id);
+    }
+
     boolean isLeftToTheClose(Path jar, boolean removal) {
         if (!Files.exists(jar)) {
             return false;
@@ -408,7 +418,7 @@ public final class DisabledMods {
         return queued;
     }
 
-    private void dropOffAtClose(Path jar) {
+    void dropOffAtClose(Path jar) {
         try {
             this.queue.dropInUse(jar.getFileName().toString());
         } catch (IOException e) {

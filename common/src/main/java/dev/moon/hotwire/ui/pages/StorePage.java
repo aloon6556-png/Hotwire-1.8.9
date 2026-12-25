@@ -286,7 +286,7 @@ public final class StorePage {
             }
         }
         Runnable hide = () -> this.model.setHideInstalled(!this.model.isHidingInstalled());
-        this.sideBody.with(Kit.row(Kit.check(this.model::isHidingInstalled, hide),
+        this.sideBody.with(Kit.row(Kit.tick(this.model::isHidingInstalled),
                 Kit.text(Lang.get("hotwire.store.hide_installed"))).gap(5).cross(Line.Cross.CENTER).pad(0, 3)
                 .press((button, modifiers) -> hide.run()));
         List<StoreCategories.Group> groups = StoreCategories.of(kind);
@@ -329,7 +329,7 @@ public final class StorePage {
             this.stepTag(tag, button == 1);
         };
         int ink = chosen ? Palette.ON : Palette.TEXT;
-        return Kit.row(Kit.check(() -> splitTags(this.model.getCategory()).contains(tag), () -> { }).press(step),
+        return Kit.row(Kit.tick(() -> splitTags(this.model.getCategory()).contains(tag)),
                 Kit.text(nameTag(tag) + (hidden ? "  ✕" : ""), hidden ? Palette.BAD : ink))
                 .gap(5).cross(Line.Cross.CENTER).pad(0, 2)
                 .press(step);

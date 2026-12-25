@@ -42,7 +42,15 @@ public final class HotwireScreen extends RootScreen {
     }
 
     @Override
+    protected void onSideButton(boolean back) {
+        this.findScreen().walk(back);
+    }
+
+    @Override
     protected boolean onKeyLeft(int key, int modifiers) {
+        if (this.findScreen().pressShortcut(key, modifiers)) {
+            return true;
+        }
         if (modifiers == 0 && !this.getRoot().isTyping() && OpenKey.isOpenKey(key)) {
             this.onClose();
             return true;

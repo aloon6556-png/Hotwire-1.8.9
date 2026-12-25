@@ -27,6 +27,10 @@ public record UpdateFolders(Path mods, Path queueFile, Path staging, Path replac
         return (beside == null ? folder : beside).resolve("hotwire");
     }
 
+    public Path jarsForBin() {
+        return JarSwapper.findJarsForBin(this.replaced);
+    }
+
     public Path removedJars() {
         return JarSwapper.findRemovedJars(this.replaced);
     }

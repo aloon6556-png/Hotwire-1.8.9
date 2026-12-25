@@ -97,7 +97,8 @@ public final class TransformerChain {
             List<Object> wrappers = new ArrayList<>();
             List<Field> inners = new ArrayList<>();
             List<String> owners = new ArrayList<>();
-            Object at = Objects.requireNonNull(head.get(knot), "no transformer in Knot");
+            Object first = Objects.requireNonNull(head.get(knot), "no transformer in Knot");
+            Object at = first;
             while (!isMixins(at)) {
                 Field inner = findInnerField(at);
                 if (inner == null || wrappers.size() == 4) {
@@ -106,6 +107,7 @@ public final class TransformerChain {
                         unpassable = Set.of(owner);
                     }
                     unbound = () -> findOwnersBelow(head, knot, modOf);
+                    linkUnwrapped = () -> linkBefore(first, head, knot);
                     LOGGER.info("[Hotwire] Knot's transformer {} wraps no Mixin Hotwire can find; a mod's transformer"
                             + " runs as it is{}", at.getClass().getName(),
                             owner == null ? "" : ", and " + owner + " goes off only at a start");
@@ -118,17 +120,7 @@ public final class TransformerChain {
             }
             Class<?> face = head.getType();
             if (wrappers.isEmpty()) {
-                Object mixins = at;
-                linkUnwrapped = () -> {
-                    try {
-                        head.set(knot, new TransformerChain(List.of(), List.of(), mixins, face.getMethod(
-                                "transformClassBytes", String.class, String.class, byte[].class)).link(0, face));
-                        LOGGER.info("[Hotwire] Hotwire's link stands before Mixin from here on");
-                    } catch (ReflectiveOperationException | RuntimeException e) {
-                        LOGGER.warn("[Hotwire] no link could be put before Mixin; a mixin class an update brings"
-                                + " is refused as it loads: {}", e.toString());
-                    }
-                };
+                linkUnwrapped = () -> linkBefore(first, head, knot);
                 return null;
             }
             TransformerChain chain = new TransformerChain(wrappers, owners, at, face.getMethod("transformClassBytes",
@@ -143,6 +135,19 @@ public final class TransformerChain {
             LOGGER.warn("[Hotwire] Knot's transformers could not be reached; a mod's transformer stays as it is: {}",
                     e.toString());
             return null;
+        }
+    }
+
+    // Also before a transformer that Hotwire can't look into: what Mixin refuses comes out of it as it went in.
+    private static void linkBefore(Object first, Field head, Object knot) {
+        try {
+            Class<?> face = head.getType();
+            head.set(knot, new TransformerChain(List.of(), List.of(), first, face.getMethod(
+                    "transformClassBytes", String.class, String.class, byte[].class)).link(0, face));
+            LOGGER.info("[Hotwire] Hotwire's link stands before Mixin from here on");
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOGGER.warn("[Hotwire] no link could be put before Mixin; a mixin class an update brings"
+                    + " is refused as it loads: {}", e.toString());
         }
     }
 
@@ -175,6 +180,10 @@ public final class TransformerChain {
             }
             while (!next.isEmpty() && seen.size() < 64) {
                 Object at = findCode(next.poll());
+                if (at instanceof Link link) {
+                    next.add(link.getNext());
+                    continue;
+                }
                 if (!seen.add(at) || isMixins(at)) {
                     continue;
                 }

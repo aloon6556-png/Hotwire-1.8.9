@@ -1,5 +1,6 @@
 package dev.moon.hotwire.ui.widgets;
 
+import java.util.List;
 import java.util.function.IntSupplier;
 import org.jspecify.annotations.Nullable;
 
@@ -252,6 +253,20 @@ public final class Scroll extends Part {
     public boolean onRelease(double px, double py, int button) {
         this.bar.letGo();
         return false;
+    }
+
+    @Override
+    public void collectStops(List<Stop> found) {
+        int first = found.size();
+        super.collectStops(found);
+        Stop.setScroller(found, first, this);
+    }
+
+    @Override
+    public void reveal(int top, int bottom) {
+        float coming = this.glide.get() - this.shown.getValue();
+        this.glide.set(Math.clamp(this.glide.get() + findReveal(top - coming, bottom - coming, this.getY() + FADE,
+                this.getY() + this.getHeight() - FADE), 0, this.findMost()));
     }
 
     @Override

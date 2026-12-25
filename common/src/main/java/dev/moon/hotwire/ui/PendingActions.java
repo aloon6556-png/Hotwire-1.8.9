@@ -30,6 +30,7 @@ final class PendingActions {
                     this.game.cancelOffAtNextStart(off.modId());
                     this.say.accept(Lang.get("hotwire.pending.off_at_start_undone", off.name()), false);
                 }
+                case PendingChange.RemovedAtClose removed -> this.game.keepMod(removed.modId());
                 case PendingChange.Revertable back -> {
                     this.game.revertAtNextStart(back.modId());
                     this.say.accept(Lang.get("hotwire.pending.reverts_at_close", back.name(), back.oldVersion()),
