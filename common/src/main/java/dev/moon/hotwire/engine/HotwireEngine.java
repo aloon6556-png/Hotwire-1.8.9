@@ -1581,23 +1581,27 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
                 id -> this.isOn(id) && !(live && ModPolicy.isSwitchable(id) && !restartOnly.contains(id)));
     }
 
-    /** Turns off what can go off now, and whatever is still on after that leaves with the game's end. */
     @Override
-    @SuppressWarnings("FutureReturnValueIgnored")
     public void removeMods(List<String> ids) {
+        this.removeMods(ids, this::showMessage);
+    }
+
+    /** Turns off what can go off now, and whatever is still on after that leaves with the game's end. */
+    @SuppressWarnings("FutureReturnValueIgnored")
+    public void removeMods(List<String> ids, BiConsumer<String, Boolean> tell) {
         List<String> wanted = this.planRemoval(ids).findAll();
         List<String> live = wanted.stream().filter(id -> this.isOn(id) && ModPolicy.isSwitchable(id)
                 && !this.findRestartOnly().contains(id)).toList();
         if (live.isEmpty() || this.findParts() == null) {
-            this.removeNow(wanted);
+            this.removeNow(wanted, tell);
             return;
         }
-        this.switchFor(true, live).whenCompleteAsync((result, error) -> this.removeNow(wanted),
+        this.switchFor(true, live).whenCompleteAsync((result, error) -> this.removeNow(wanted, tell),
                 Games.getNow()::runOnGame);
     }
 
     @SuppressWarnings("FutureReturnValueIgnored")
-    private void removeNow(List<String> ids) {
+    private void removeNow(List<String> ids, BiConsumer<String, Boolean> tell) {
         this.tasks.submit("remove " + ids, () -> this.deletes.remove(ids, this::isOn), removed -> {
             List<String> said = new ArrayList<>(removed.refusals());
             if (!removed.gone().isEmpty()) {
@@ -1609,8 +1613,9 @@ public final class HotwireEngine implements ModScreenGame, AutoCloseable {
                         : "hotwire.remove.at_close_many", PlayerMessages.joinNames(removed.atClose(),
                         this.installed::nameOf)));
             }
+            this.api.rowsSeen.clear();
             if (!said.isEmpty()) {
-                this.showMessage(String.join(" ", said), !removed.refusals().isEmpty());
+                tell.accept(String.join(" ", said), !removed.refusals().isEmpty());
             }
             removed.gone().forEach(this::markRemovedInStore);
             this.checkQueue();

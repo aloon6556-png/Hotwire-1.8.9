@@ -48,6 +48,9 @@ dependencies {
     compileOnly("org.jspecify:jspecify:1.0.0")
     compileOnly("com.google.errorprone:error_prone_annotations:2.50.0")
 
+    // For the button on OneConfig's page, which is written in Kotlin. Whoever has OneConfig has this too.
+    compileOnly("org.jetbrains.kotlin:kotlin-stdlib:2.2.21") { isTransitive = false }
+
     // The window library that OneClient's Pylon brings along; only FileDrops knows it, and only where it is there.
     compileOnly("org.lwjgl:lwjgl-sdl:3.4.1") { isTransitive = false }
     compileOnly("org.lwjgl:lwjgl:3.4.1") { isTransitive = false }

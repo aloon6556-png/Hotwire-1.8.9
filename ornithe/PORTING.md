@@ -1,8 +1,7 @@
 # Hotwire on Minecraft 1.8.9 (Ornithe, OneClient)
 
-An unofficial port for private use, built from `dearIrene/hotwire-public` at `2f930af9` (0.9.8.2-beta.6). The license
-(PolyForm Strict with extra terms, see `../LICENSE.md`) does not allow passing on changed versions: do not publish
-this folder or its jar.
+An unofficial port, built from `dearIrene/hotwire-public` at `2f930af9` (0.9.8.2-beta.6). Hotwire is Moonshee's work
+and its license (PolyForm Strict with extra terms, see `../LICENSE.md`) applies to this port too.
 
 ## Layout
 
@@ -25,6 +24,10 @@ jar does not: look for missing references against the shipped client jar before 
 
 OneConfig has a page of its own for Hotwire. It finds it by the mod id `hotwire`, the version line, the package
 `dev.moon.hotwire.api` and `META-INF/services/dev.moon.hotwire.api.HotwireApi`.
+
+"Delete" on that page is put in from here (`OneConfigSwitchBarMixin`, `OneConfigDelete`): it is drawn with OneConfig's
+own button and window, found by name, and does what the bin in Hotwire's own menu does. If OneConfig changes that page
+so that it no longer fits, the button is left out and the rest goes on working.
 
 ## What differs from newer versions
 

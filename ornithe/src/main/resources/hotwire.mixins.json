@@ -44,6 +44,7 @@
     "client.texture.TextureManagerAccessor",
     "client.MinecraftMixin",
     "client.FrameLimitMixin",
+    "features.compat.oneconfig.ui.OneConfigSwitchBarMixin",
     "client.entity.LocalClientPlayerEntityMixin",
     "client.gui.ConnectScreenMixin",
     "client.gui.ScreenMixin",

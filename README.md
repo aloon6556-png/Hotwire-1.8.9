@@ -1,5 +1,10 @@
 # Hotwire
 
+> **Unofficial port to Minecraft 1.8.9 (Ornithe, OneClient).** The original mod is made by Moonshee:
+> [dearIrene/hotwire-public](https://github.com/dearIrene/hotwire-public). Please don't send problems with this
+> version to the original author. The mod's own license applies, see [LICENSE.md](LICENSE.md). What is different here is
+> in [ornithe/PORTING.md](ornithe/PORTING.md). The rest of this page is the original's.
+
 Hotwire turns Fabric mods off and on, and adds new ones from their jars, while Minecraft is running. You don't have
 to restart the game.
 
