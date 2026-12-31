@@ -4,6 +4,7 @@ import dev.moon.hotwire.classfile.ClassHeader;
 import dev.moon.hotwire.config.AtomicFiles;
 import dev.moon.hotwire.engine.InstalledMods;
 import dev.moon.hotwire.engine.LastingMods;
+import dev.moon.hotwire.engine.LauncherMods;
 import dev.moon.hotwire.engine.ModPolicy;
 import dev.moon.hotwire.jar.FileHashes;
 import dev.moon.hotwire.jar.JarLookup;
@@ -345,6 +346,7 @@ public final class AddSupport implements ModAdder.Engine {
                     e.getMessage()), e);
         }
         this.installed.onBroughtBack(id, target);
+        LauncherMods.onBack(List.of(id));
         LOGGER.info("[Hotwire] {} is back from its delete: {} is in the mods folder again", id, target.getFileName());
         return new ModAdder.Result.Added(List.of(id), manifest.name(), turnOn.apply(List.of(id)));
     }
@@ -389,6 +391,7 @@ public final class AddSupport implements ModAdder.Engine {
         }
         if (result instanceof ModAdder.Result.Added added) {
             this.installed.onAddedTogether(reads, added.ids());
+            LauncherMods.onBack(reads.values().stream().map(read -> read.manifest().id()).toList());
             this.afterAdd.run();
         }
         return result;

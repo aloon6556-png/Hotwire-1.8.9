@@ -1,5 +1,6 @@
 package dev.moon.hotwire.ui.panels;
 
+import dev.moon.hotwire.ui.panels.SearchLooks.Look;
 import dev.moon.hotwire.ui.widgets.Canvas;
 import dev.moon.hotwire.ui.widgets.Colors;
 import dev.moon.hotwire.ui.widgets.EasedValue;
@@ -8,8 +9,6 @@ import dev.moon.hotwire.ui.widgets.Part;
 import java.util.List;
 
 final class SearchSquares extends Part {
-    enum Look { GONE, OFF, ON, FOUND }
-
     private static final int BIG = 12;
     private static final int SMALL = 6;
 

@@ -128,6 +128,8 @@ public class EngineApi implements HotwireApi {
             engine.getSettings().markOnboardingSeen();
         }
     }
+    private static final String ONE_CONFIG = "org.polyfrost.oneconfig.";
+    private static final int ONE_CONFIG_PAGE = 50;
     private static final StackWalker STACK = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private static final Logger LOGGER = LoggerFactory.getLogger(EngineApi.class);
     private static final Listeners<Consumer<SwitchResult>> LISTENERS = new Listeners<>();
@@ -609,7 +611,13 @@ public class EngineApi implements HotwireApi {
 
     @Override
     public CompletableFuture<StorePage> searchStore(StoreQuery query) {
-        return onGame(StoreApi.search(query));
+        return onGame(isOneConfigAsking() ? StoreApi.searchAddable(query, ONE_CONFIG_PAGE) : StoreApi.search(query));
+    }
+
+    // OneConfig's page leaves out what the player has, which left two of twenty for someone with many mods. Others
+    // may count on the twenty that API.md promises.
+    private static boolean isOneConfigAsking() {
+        return STACK.walk(frames -> frames.limit(8).anyMatch(frame -> frame.getClassName().startsWith(ONE_CONFIG)));
     }
 
     @Override

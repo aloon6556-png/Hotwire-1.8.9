@@ -210,6 +210,12 @@ public final class UpdateCheck {
         return this.find();
     }
 
+    /** What the last check found, however long ago that was. */
+    public List<UpdateOffer> getLastFound() {
+        OfferMatch last = this.lastFound;
+        return last == null ? List.of() : last.offers();
+    }
+
     private static Map<String, String> nameEach(Map<String, Path> jars, Map<String, Path> files) {
         Map<String, String> idByName = new HashMap<>();
         jars.forEach((id, jar) -> {

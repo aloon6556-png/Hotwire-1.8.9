@@ -9,6 +9,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -53,7 +54,7 @@ public final class OneConfigDelete {
 
     private record Parts(Method startGroup, Method endGroup, Method remembered, Method remember, Object empty,
             Method makeState, Method getState, Method setState, Method button, Object danger, Method question,
-            Method getId) {
+            Method getId, Class<?> observer) {
         static Parts find(Object mod) throws ReflectiveOperationException {
             ClassLoader loader = mod.getClass().getClassLoader();
             Class<?> composer = Class.forName("androidx.compose.runtime.Composer", true, loader);
@@ -69,7 +70,8 @@ public final class OneConfigDelete {
                     findMethod(loader, COMPONENTS + "TextButtonKt", "TextButton-ReN1IOk", 23, String.class,
                             Function0.class), style.getField("Danger").get(null),
                     findMethod(loader, COMPONENTS + "DialogKt", "ConfirmDialog", 15, String.class),
-                    mod.getClass().getMethod("getId"));
+                    mod.getClass().getMethod("getId"),
+                    Class.forName("androidx.compose.runtime.RememberObserver", true, loader));
         }
 
         private static Method findMethod(ClassLoader loader, String type, String name, int count, Class<?>... first)
@@ -142,6 +144,10 @@ public final class OneConfigDelete {
             ui.remember().invoke(composer, state);
         }
         Object asked = state;
+        OneConfigTiles.setPicked(asked, ids);
+        if (ui.remembered().invoke(composer) == ui.empty()) {
+            ui.remember().invoke(composer, makeWatch(ui, asked));
+        }
         if (!removable.isEmpty()) {
             ui.startGroup().invoke(composer, BUTTON);
             Function0<Unit> ask = () -> {
@@ -158,6 +164,21 @@ public final class OneConfigDelete {
         }
         ui.endGroup().invoke(composer);
         drawn = new Drawn(ui, engine, ids, asked, deselect);
+    }
+
+    /** What Compose tells when the bar goes away: only the bar is drawn again when other mods are picked. */
+    private static Object makeWatch(Parts ui, Object bar) {
+        return Proxy.newProxyInstance(ui.observer().getClassLoader(), new Class<?>[] {ui.observer()},
+                (watch, method, values) -> switch (method.getName()) {
+                    case "onForgotten", "onAbandoned" -> {
+                        OneConfigTiles.forgetPicked(bar);
+                        yield null;
+                    }
+                    case "equals" -> watch == values[0];
+                    case "hashCode" -> System.identityHashCode(watch);
+                    case "toString" -> "Hotwire's watch of the picked mods";
+                    default -> null;
+                });
     }
 
     private static void drawQuestion(Drawn bar, Object composer) throws ReflectiveOperationException {

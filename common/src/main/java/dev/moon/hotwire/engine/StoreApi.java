@@ -44,6 +44,10 @@ final class StoreApi {
     private static final Logger LOGGER = LoggerFactory.getLogger(StoreApi.class);
     private static final int PAGE = 20;
 
+    // The most that Modrinth gives at once.
+    private static final int BIG_PAGE = 100;
+    private static final int MOST_ASKS = 5;
+
     private static final Executor ASK = run -> Thread.ofPlatform().name("hotwire-api-store").daemon().start(run);
 
     private static final Downloads SAVES = new Downloads();
@@ -114,25 +118,63 @@ final class StoreApi {
     }
 
     static CompletableFuture<StorePage> search(StoreQuery query) {
+        return ask(() -> findPage(query, PAGE));
+    }
+
+    /**
+     * A page that goes on until it has this many mods the player could still add, for a list that leaves the others
+     * out. It has those others too, so the next page begins at the offset plus the size of this one, as always.
+     */
+    static CompletableFuture<StorePage> searchAddable(StoreQuery query, int wanted) {
         return ask(() -> {
-            ModStore store = findStore();
-            if (store != null) {
-                store.awaitInstalledKnown();
+            int start = Math.max(0, query.offset());
+            List<StoreMod> mods = new ArrayList<>();
+            int addable = 0;
+            int total = 0;
+            for (int asked = 0; asked < MOST_ASKS; asked++) {
+                StorePage part;
+                try {
+                    part = findPage(query.withOffset(start + mods.size()), BIG_PAGE);
+                } catch (IOException e) {
+                    if (mods.isEmpty()) {
+                        throw e;
+                    }
+                    LOGGER.warn("[Hotwire] the store's page ends early, after {} mods: {}", mods.size(), e.toString());
+                    break;
+                }
+                total = part.total();
+                for (StoreMod mod : part.mods()) {
+                    mods.add(mod);
+                    if (!mod.installed() && !mod.queued() && ++addable == wanted) {
+                        return new StorePage(mods, total);
+                    }
+                }
+                if (part.mods().isEmpty() || start + mods.size() >= total) {
+                    break;
+                }
             }
-            CachedAsks asks = findAsks(store);
-            ModrinthClient.Search found = askBrowsing(query, made -> asks == null
-                    ? made.search(toKind(query.kind()), query.words(), query.category(), Math.max(0, query.offset()),
-                    PAGE) : asks.search(made, toKind(query.kind()), query.words(), query.category(),
-                    Math.max(0, query.offset()), PAGE));
-            StoreModel model = store == null ? null : store.getModel();
-            found.hits().forEach(hit -> IDS.put(hit.slug(), hit.projectId()));
-            return new StorePage(found.hits().stream().map(hit -> new StoreMod(hit.projectId(), hit.slug(),
-                    hit.title(), hit.description(), hit.author(), hit.downloads(), hit.iconUrl(), hit.categories(),
-                    model != null && (model.isInstalledProject(hit.projectId())
-                            || model.isInstalledProject(hit.slug())),
-                    model != null && model.getUpdates().containsKey(hit.projectId()),
-                    model != null && model.isQueuedProject(hit.projectId()))).toList(), found.total());
+            return new StorePage(mods, total);
         });
+    }
+
+    private static StorePage findPage(StoreQuery query, int size) throws IOException {
+        ModStore store = findStore();
+        if (store != null) {
+            store.awaitInstalledKnown();
+        }
+        CachedAsks asks = findAsks(store);
+        ModrinthClient.Search found = askBrowsing(query, made -> asks == null
+                ? made.search(toKind(query.kind()), query.words(), query.category(), Math.max(0, query.offset()),
+                size) : asks.search(made, toKind(query.kind()), query.words(), query.category(),
+                Math.max(0, query.offset()), size));
+        StoreModel model = store == null ? null : store.getModel();
+        found.hits().forEach(hit -> IDS.put(hit.slug(), hit.projectId()));
+        return new StorePage(found.hits().stream().map(hit -> new StoreMod(hit.projectId(), hit.slug(),
+                hit.title(), hit.description(), hit.author(), hit.downloads(), hit.iconUrl(), hit.categories(),
+                model != null && (model.isInstalledProject(hit.projectId())
+                        || model.isInstalledProject(hit.slug())),
+                model != null && model.getUpdates().containsKey(hit.projectId()),
+                model != null && model.isQueuedProject(hit.projectId()))).toList(), found.total());
     }
 
     static List<StoreCategory> getCategories(StoreKind kind) {

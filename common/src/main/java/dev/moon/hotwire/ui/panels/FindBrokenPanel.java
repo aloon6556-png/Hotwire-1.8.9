@@ -10,7 +10,6 @@ import dev.moon.hotwire.ui.ModScreenGame;
 import dev.moon.hotwire.ui.list.ModCatalog;
 import dev.moon.hotwire.ui.notices.Notice;
 import dev.moon.hotwire.ui.notices.Notices;
-import dev.moon.hotwire.ui.panels.SearchSquares.Look;
 import dev.moon.hotwire.ui.widgets.Kit;
 import dev.moon.hotwire.ui.widgets.Line;
 import dev.moon.hotwire.ui.widgets.Palette;
@@ -19,10 +18,8 @@ import dev.moon.hotwire.ui.widgets.Push;
 import dev.moon.hotwire.ui.widgets.Sheet;
 import dev.moon.hotwire.ui.widgets.Text;
 import dev.moon.hotwire.ui.widgets.TextField;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -30,16 +27,11 @@ import java.util.Map;
 import java.util.Set;
 
 public final class FindBrokenPanel extends Sheet {
-    private static final int SHOWN = 16;
-    private static final int SHOWN_FOUND = 10;
-    static final float BEAT = 2.6f;
-    private static final List<String> BEATS = List.of("hotwire.find.beat.half", "hotwire.find.beat.check",
-            "hotwire.find.beat.again", "hotwire.find.beat.one");
     private static final int PINS_TALL = 120;
     private static final int PINS_WIDE = 230;
 
     private static final float STUCK = 3;
-    static final String CARD = "find-broken";
+    public static final String CARD = "find-broken";
 
     private enum View { OPENING, ROUND, CUT_OFF }
 
@@ -139,26 +131,9 @@ public final class FindBrokenPanel extends Sheet {
 
     void showBeat(int beat) {
         this.beat = beat;
-        this.clock = beat * BEAT;
-        List<Look> looks = new ArrayList<>();
-        for (int index = 0; index < SHOWN; index++) {
-            boolean first = index < SHOWN / 2;
-            looks.add(switch (beat) {
-                case 0, 1 -> first ? Look.OFF : Look.ON;
-                case 2 -> first ? Look.GONE : findLook(true, index < SHOWN * 3 / 4);
-                default -> index == SHOWN_FOUND ? Look.FOUND : Look.GONE;
-            });
-        }
-        this.squares.set(looks).ask(beat == 1);
-        this.caption.set(Lang.get(BEATS.get(beat),
-                BrokenModSearch.countRounds(Math.max(2, this.plan.tested().size()))));
-    }
-
-    private static Look findLook(boolean suspect, boolean off) {
-        if (!suspect) {
-            return Look.GONE;
-        }
-        return off ? Look.OFF : Look.ON;
+        this.clock = beat * SearchLooks.BEAT;
+        this.squares.set(SearchLooks.findBeat(beat)).ask(beat == 1);
+        this.caption.set(SearchLooks.describeBeat(beat, this.plan.tested().size()));
     }
 
     private void start() {
@@ -240,19 +215,7 @@ public final class FindBrokenPanel extends Sheet {
         this.idle = 0;
         this.stoppable = false;
         BrokenModSearch search = run.getSearch();
-        Set<String> off = new HashSet<>(search.getOff());
-        Set<String> suspects = new HashSet<>(search.getSuspects());
-        BrokenModSearch.Result result = search.getResult();
-        List<Look> looks = new ArrayList<>();
-        for (String id : search.getOrder()) {
-            if (result != null) {
-                looks.add(run.getPhase() == BrokenModRun.Phase.DONE && !run.isFailed() && !run.isStopped()
-                        && isNamed(result, id) ? Look.FOUND : Look.GONE);
-            } else {
-                looks.add(findLook(suspects.contains(id), off.contains(id)));
-            }
-        }
-        this.squares.set(looks).ask(false);
+        this.squares.set(SearchLooks.findRun(run)).ask(false);
         this.setRefused(false);
         this.setMark(ModScreen.Icons.MODS);
         this.setSub("");
@@ -279,14 +242,6 @@ public final class FindBrokenPanel extends Sheet {
             case DONE -> this.showEnd(run);
         }
         this.show();
-    }
-
-    private static boolean isNamed(BrokenModSearch.Result result, String id) {
-        return switch (result) {
-            case BrokenModSearch.Result.Found found -> found.id().equals(id);
-            case BrokenModSearch.Result.Tied tied -> tied.ids().contains(id);
-            case BrokenModSearch.Result.NotAmong ignored -> false;
-        };
     }
 
     private void showReopenQuestion(BrokenModRun run) {
@@ -335,13 +290,7 @@ public final class FindBrokenPanel extends Sheet {
         BrokenModRun.End end = run.findEnd();
         this.title.set(end.title());
         for (BrokenModRun.Line line : end.lines()) {
-            this.body.with(switch (line.tone()) {
-                case TEXT -> Kit.text(line.text()).wrap();
-                case DIM -> Kit.dim(line.text()).wrap();
-                case FAINT -> Kit.text(line.text(), Palette.FAINT).wrap();
-                case WARN -> Kit.text(line.text(), Palette.WARN).wrap();
-                case BAD -> Kit.text(line.text(), Palette.BAD).wrap();
-            });
+            this.body.with(makeLine(line));
         }
         BrokenModSearchRun.Outcome outcome = run.getOutcome();
         this.setRefused(outcome == BrokenModSearchRun.Outcome.FAILED);
@@ -365,6 +314,16 @@ public final class FindBrokenPanel extends Sheet {
                 }));
     }
 
+    static Part makeLine(BrokenModRun.Line line) {
+        return switch (line.tone()) {
+            case TEXT -> Kit.text(line.text()).wrap();
+            case DIM -> Kit.dim(line.text()).wrap();
+            case FAINT -> Kit.text(line.text(), Palette.FAINT).wrap();
+            case WARN -> Kit.text(line.text(), Palette.WARN).wrap();
+            case BAD -> Kit.text(line.text(), Palette.BAD).wrap();
+        };
+    }
+
     private void close() {
         BrokenModRun run = BrokenModRun.getCurrent();
         if (run != null) {
@@ -377,8 +336,8 @@ public final class FindBrokenPanel extends Sheet {
     @Override
     public void step(float dt) {
         if (this.open() && this.view == View.OPENING) {
-            this.clock = (this.clock + dt) % (BEATS.size() * BEAT);
-            int now = (int) (this.clock / BEAT);
+            this.clock = (this.clock + dt) % (SearchLooks.countBeats() * SearchLooks.BEAT);
+            int now = (int) (this.clock / SearchLooks.BEAT);
             if (now != this.beat) {
                 this.showBeat(now);
             }

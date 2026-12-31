@@ -17,6 +17,7 @@ import dev.moon.hotwire.fabric.registration.OffModClose;
 import dev.moon.hotwire.fabric.screen.FileDrops;
 import dev.moon.hotwire.fabric.screen.ScreenPreloader;
 import dev.moon.hotwire.fabric.version.HardwareNames;
+import dev.moon.hotwire.fabric.screen.OneConfigTools;
 import dev.moon.hotwire.fabric.version.Spellings;
 import dev.moon.hotwire.modrinth.Downloads;
 import dev.moon.hotwire.redefine.FieldHolders;
@@ -226,6 +227,7 @@ public final class HotwireClient implements ClientModInitializer {
                 }
             });
         });
+        MinecraftClientEvents.TICK_END.register(client -> OneConfigTools.tick());
         MinecraftClientEvents.STOP.register(client -> {
             CloseGuard.begin();
             FreezeDump.stop();

@@ -121,6 +121,7 @@ final class ModDeletes {
         }
         this.dropChanges(id);
         this.installed.getRemovedAtClose().add(new PendingChange.RemovedAtClose(id, this.installed.nameOf(id), jars));
+        LauncherMods.onRemoved(id);
         GameLog.LOGGER.info("[Hotwire] {} stays on until the game closes, and then {} leaves the mods folder", id,
                 jars);
         return true;
@@ -150,6 +151,7 @@ final class ModDeletes {
             }
         }
         this.installed.getRemovedAtClose().removeIf(one -> kept.contains(one.modId()));
+        LauncherMods.onBack(kept);
         GameLog.LOGGER.info("[Hotwire] {} not removed after all", kept);
         return new Kept(List.copyOf(kept), "");
     }
@@ -214,6 +216,7 @@ final class ModDeletes {
             this.dropChanges(id);
             this.deleteDoubles(id);
             this.installed.onDeleted(id);
+            LauncherMods.onRemoved(id);
             GameLog.LOGGER.info("[Hotwire] {} is deleted once the game has closed: {} is in use in the game ({})", id,
                     jar.getFileName(), e.getMessage());
             return Lang.get("hotwire.delete.at_close", name);
@@ -221,6 +224,7 @@ final class ModDeletes {
         this.dropChanges(id);
         this.deleteDoubles(id);
         this.installed.onDeleted(id);
+        LauncherMods.onRemoved(id);
         GameLog.LOGGER.info("[Hotwire] {} is deleted: {} went to {}", id, jar.getFileName(), where);
         LastingMods.sync();
         return "";
@@ -251,6 +255,7 @@ final class ModDeletes {
         this.dropChanges(id);
         this.deleteDoubles(id);
         this.installed.onDeleted(id);
+        LauncherMods.onRemoved(id);
         GameLog.LOGGER.info("[Hotwire] {} is deleted: {} {}", id, jar.getFileName(), how);
         return "";
     }

@@ -35,6 +35,10 @@ public final class UpdateMemory {
 
     private static final String BY_ANY_TYPE = "unknownByAnyType";
 
+    // Before this, only the first line of a changelog was kept, which is mostly its heading.
+    private static final String WHOLE_NOTES = "wholeNotes";
+    private static final int LONGEST_NOTE = 4000;
+
     public record Entry(String projectId, String updated, @Nullable Newer newer, long checkedAt) {
         public boolean isUnknown() {
             return this.projectId.isEmpty();
@@ -44,10 +48,9 @@ public final class UpdateMemory {
     public record Newer(String versionId, String number, String fileName, String sha512, long size,
             List<String> requiredProjects, String note) {
         public static Newer of(ModrinthClient.Version version) {
-            String note = version.changelog().lines().map(String::strip).filter(line -> !line.isEmpty())
-                    .findFirst().orElse("");
+            String note = version.changelog().strip();
             return new Newer(version.id(), version.number(), version.fileName(), version.sha512(), version.size(),
-                    version.requiredProjects(), note.length() > 300 ? note.substring(0, 300) : note);
+                    version.requiredProjects(), note.length() > LONGEST_NOTE ? note.substring(0, LONGEST_NOTE) : note);
         }
 
         public ModrinthClient.Version toVersion(String projectId) {
@@ -81,14 +84,18 @@ public final class UpdateMemory {
                     .getAsJsonObject();
 
             boolean byAnyType = root.has(BY_ANY_TYPE);
+            boolean wholeNotes = root.has(WHOLE_NOTES);
             for (Map.Entry<String, JsonElement> one : root.getAsJsonObject("jars").entrySet()) {
                 JsonObject entry = one.getValue().getAsJsonObject();
                 if (!byAnyType && entry.get("p").getAsString().isEmpty()) {
                     continue;
                 }
                 JsonElement newer = entry.get("n");
-                memory.byHash.put(one.getKey(), new Entry(entry.get("p").getAsString(), entry.get("u").getAsString(),
-                        newer == null || !newer.isJsonObject() ? null : readNewer(newer.getAsJsonObject()),
+                boolean isNewer = newer != null && newer.isJsonObject();
+                // Without a time of its last change it is asked about again.
+                String updated = isNewer && !wholeNotes ? "" : entry.get("u").getAsString();
+                memory.byHash.put(one.getKey(), new Entry(entry.get("p").getAsString(), updated,
+                        isNewer ? readNewer(newer.getAsJsonObject()) : null,
                         entry.get("t").getAsLong()));
             }
             root.getAsJsonArray("told").forEach(id -> memory.told.add(id.getAsString()));
@@ -148,6 +155,7 @@ public final class UpdateMemory {
         });
         root.add("jars", jars);
         root.addProperty(BY_ANY_TYPE, true);
+        root.addProperty(WHOLE_NOTES, true);
         JsonArray toldIds = new JsonArray();
         this.told.forEach(toldIds::add);
         root.add("told", toldIds);

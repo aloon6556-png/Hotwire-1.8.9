@@ -32,6 +32,23 @@ so that it no longer fits, the button is left out and the rest goes on working.
 The bar's arguments changed places between OneConfig 1.12.1 and 1.13.0, so both forms are named in full there, and
 `LostHooks` does not count this hook as one that Hotwire needs.
 
+"Find mod conflicts", "FPS test" and "Updates" at the top of that page come from here too (`OneConfigPageMixin`,
+`OneConfigTiles`), drawn with OneConfig's cards. Each opens as a page of OneConfig's menu (`OneConfigFind`,
+`OneConfigFps`, `OneConfigUpdates`), the FPS test with the mods picked on the page. The work behind them is the same as
+in Hotwire's own menu; what both say stands in `SearchLooks` and `FpsWords`.
+
+OneConfig's pages are routes of its own that cannot be added to, so such a page takes the place of the one for adding
+mods while it is the one asked for (`OneConfigTools`): `OneConfigAddPageMixin` draws it, `OneConfigNavigationMixin`
+notices when "Add mods" itself is opened, and `OneConfigHeaderMixin` names it. `OneConfigKit` finds OneConfig's parts by
+name. If one is missing, the tiles are left out; if the page does not come, Hotwire's own window opens after two
+seconds. A search may switch OneConfig itself off: Hotwire's own menu takes the answers then.
+
+The memory of the last update check keeps up to 4000 characters of a changelog here, not only its first line.
+
+OneConfig's list of Modrinth mods leaves out what the player has, so of the 20 that `searchStore` gives, only a few
+were left. When OneConfig asks, a page goes on until it has 50 mods that can still be added
+(`StoreApi.searchAddable`). Everyone else gets the 20 of `API.md`.
+
 ## What differs from newer versions
 
 - **Always on:** Argentum, Pylon and ForgeCompat (`ModPolicy.ALWAYS_ON`). The window and the renderer come from them.
@@ -131,6 +148,13 @@ The bar's arguments changed places between OneConfig 1.12.1 and 1.13.0, so both 
 - A mod deleted in this session is still on the loader's list. `FolderJars` asks `isDeleted` like the other ways in,
   or its jar would be passed over in the mods folder. As in the original it comes back at once in the version it had,
   and in any other at the next start (`AddSupport.restoreDeleted`).
+- OneClient keeps its own list of a cluster's mods (`user_data.db`). A jar that left the mods folder is only switched
+  off there, and at every launch it puts each switched-off mod back as `.jar.disabled`; with the newest jar of a mod
+  gone, that is an older one of the same mod. So a delete did not last. `LauncherMods` remembers the ids of the deleted
+  mods in `hotwire/removed-mods.txt` beside the real mods folder and deletes what came back at each start, before
+  the folder is read: only files that `.oneclient-mods.json` names with that same SHA-1. A mod that is live again
+  is forgotten. The launcher still lists the mod as off, and it has no command to remove one. A hidden library
+  of its bundles comes back switched on (`spare_hidden_libraries`), which counts as live here.
 - Mods bring newer versions of the game's own libraries, and theirs win: JNA is 3.4.0 or 5.19.1, Netty 4.0 or 4.2. A
   field that `JarBin` sets has another type in each, so it is set by reflection. Test what touches a library with and
   without such mods.

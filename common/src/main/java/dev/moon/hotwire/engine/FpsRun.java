@@ -539,9 +539,12 @@ final class FpsRun {
                 + "by {}%, {}", (System.nanoTime() - this.began) / 1_000_000_000,
                 why.isEmpty() ? "" : " (" + why + ")", found.usual(), found.together(),
                 toPercent(this.figures.findNoise()), this.figures.findCosts());
-        if (this.game.isPlaying()) {
-            this.engine.open();
-        } else if (!this.game.isHotwireShown()) {
+        boolean plays = this.game.isPlaying();
+        this.engine.getScreens().openOnFpsResult(plays);
+        if (plays) {
+            return;
+        }
+        if (!this.game.isHotwireShown()) {
             Notices.show(Notice.ofDone(Lang.get("hotwire.fps.over"), Lang.get("hotwire.fps.over.detail"))
                     .makeResting(OVER_SECONDS));
         }

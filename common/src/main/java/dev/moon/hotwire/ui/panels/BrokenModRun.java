@@ -68,6 +68,8 @@ public final class BrokenModRun implements BrokenModSearchRun {
 
     private boolean askedEnded;
 
+    private boolean restoresNamed;
+
     private BrokenModRun(ModScreenGame game, List<String> mods) {
         this.game = game;
         this.catalog = game.getCatalog();
@@ -176,7 +178,7 @@ public final class BrokenModRun implements BrokenModSearchRun {
         return new BrokenModPlan(mods, skipped, BrokenModSearch.countRounds(mods.size()));
     }
 
-    static List<String> findFirstOff(ModScreenGame game, BrokenModPlan plan) {
+    public static List<String> findFirstOff(ModScreenGame game, BrokenModPlan plan) {
         ModCatalog catalog = game.getCatalog();
         return plan.tested().size() < 2 ? plan.tested()
                 : new BrokenModSearch(plan.tested(), findGoingWith(catalog)).getOff();
@@ -206,7 +208,7 @@ public final class BrokenModRun implements BrokenModSearchRun {
                 .toList();
     }
 
-    static String joinNames(ModCatalog catalog, List<String> ids) {
+    public static String joinNames(ModCatalog catalog, List<String> ids) {
         List<String> names = new ArrayList<>(ids.stream().limit(MOST_NAMED).map(catalog::name).toList());
         if (ids.size() > MOST_NAMED) {
             names.add(Lang.get("hotwire.find.more", ids.size() - MOST_NAMED));
@@ -219,7 +221,7 @@ public final class BrokenModRun implements BrokenModSearchRun {
         return this.phase;
     }
 
-    BrokenModSearch getSearch() {
+    public BrokenModSearch getSearch() {
         return this.search;
     }
 
@@ -327,7 +329,7 @@ public final class BrokenModRun implements BrokenModSearchRun {
         return lines;
     }
 
-    End findEnd() {
+    public End findEnd() {
         Outcome outcome = this.getOutcome();
         List<Line> lines = new ArrayList<>();
         String title;
@@ -384,7 +386,7 @@ public final class BrokenModRun implements BrokenModSearchRun {
         return title;
     }
 
-    String findNamedName() {
+    public String findNamedName() {
         List<String> named = this.findNamed();
         return named.size() == 1 ? this.catalog.name(named.getFirst()) : joinNames(this.catalog, named);
     }
@@ -408,7 +410,7 @@ public final class BrokenModRun implements BrokenModSearchRun {
         onChange.run();
     }
 
-    void leaveWorldClosed() {
+    public void leaveWorldClosed() {
         if (this.waitsForReopen && this.phase == Phase.RESTORING) {
             this.waitsForReopen = false;
             this.arrive();
@@ -425,6 +427,19 @@ public final class BrokenModRun implements BrokenModSearchRun {
         end();
         if (!off.isEmpty()) {
             this.game.turnOn(off);
+        }
+    }
+
+    /**
+     * As {@link #turnBackOn}, for a menu that has no question of its own for a switch that needs the world opened
+     * again: it is a last step of this search, which asks for that, or was told already that it may.
+     */
+    public void restoreNamed() {
+        if (this.phase == Phase.DONE && current == this) {
+            this.leftOff = List.of();
+            this.restoresNamed = true;
+            this.restore();
+            onChange.run();
         }
     }
 
@@ -509,6 +524,13 @@ public final class BrokenModRun implements BrokenModSearchRun {
         if (this.phase == Phase.SWITCHING) {
             this.phase = Phase.ASKING;
             this.questionCameUp = true;
+        } else if (this.restoresNamed) {
+            // What did not go on was left off by the player, or was told about as it failed.
+            List<String> off = this.findUnrestored();
+            this.phase = Phase.DONE;
+            this.game.setSearchSetup(List.of());
+            end();
+            this.game.keepOff(off);
         } else {
             this.phase = Phase.DONE;
             this.game.setSearchSetup(this.findUnrestored());
@@ -516,7 +538,7 @@ public final class BrokenModRun implements BrokenModSearchRun {
         }
     }
 
-    boolean checkSwitch() {
+    public boolean checkSwitch() {
         if ((this.phase != Phase.SWITCHING && this.phase != Phase.RESTORING) || this.waitsForReopen
                 || !this.askedEnded) {
             return false;

@@ -1,7 +1,6 @@
 package dev.moon.hotwire.ui.panels;
 
 import dev.moon.hotwire.api.BrokenModPlan;
-import dev.moon.hotwire.seam.Games;
 import dev.moon.hotwire.ui.FpsTest;
 import dev.moon.hotwire.ui.Lang;
 import dev.moon.hotwire.ui.ModScreenGame;
@@ -23,7 +22,6 @@ public final class FpsPanel extends Sheet {
     private static final int SKIPPED_TALL = 74;
     private static final int COSTS_TALL = 150;
     private static final int TURN_WIDE = 64;
-    private static final double RESTLESS = 0.15;
 
     private final ModScreenGame game;
     private final ModCatalog catalog;
@@ -80,24 +78,10 @@ public final class FpsPanel extends Sheet {
     private void fillStart(FpsTest.Plan plan) {
         this.result = null;
         this.head(Lang.get("hotwire.fps.title"), Lang.get("hotwire.fps.sub"));
-        List<FpsTest.Tested> tested = plan.tested();
-        if (tested.isEmpty()) {
-            this.body.with(Kit.text(Lang.get("hotwire.find.nothing")).wrap());
-        } else {
-            String how = tested.size() == 1 ? Lang.get("hotwire.fps.how_one", tested.getFirst().name())
-                    : Lang.get("hotwire.fps.how", tested.size());
-            this.body.with(Kit.text(how + " " + (plan.minutes() == 1 ? Lang.get("hotwire.fps.takes_one")
-                    : Lang.get("hotwire.fps.takes", plan.minutes()))).wrap(),
-                    Kit.text(Lang.get("hotwire.fps.still")).wrap());
-        }
-        boolean inWorld = Games.getNow().getWorld() != null;
-        boolean importing = this.game.findImportStep() != null;
-        if (importing) {
-            this.body.with(Kit.text(Lang.get("hotwire.fps.importing"), Palette.WARN).wrap());
-        } else if (!inWorld) {
-            this.body.with(Kit.text(Lang.get("hotwire.fps.no_world"), Palette.WARN).wrap());
-        } else if (this.game.isWorldLeftOnly()) {
-            this.body.with(Kit.text(Lang.get("hotwire.fps.on_server"), Palette.WARN).wrap());
+        FpsWords.describePlan(plan).forEach(line -> this.body.with(FindBrokenPanel.makeLine(line)));
+        BrokenModRun.Line place = FpsWords.describePlace(this.game);
+        if (place != null) {
+            this.body.with(FindBrokenPanel.makeLine(place));
         }
         if (!plan.skipped().isEmpty()) {
             Line list = Kit.column().gap(4);
@@ -110,7 +94,7 @@ public final class FpsPanel extends Sheet {
             this.buttons.with(Kit.push(Lang.get("hotwire.fps.last"), () -> this.fillResult(last)));
         }
         this.buttons.with(Kit.space(), this.setLead(Kit.lead(Lang.get("hotwire.find.start"),
-                () -> this.game.startFpsTest(plan))).active(inWorld && !importing && !tested.isEmpty()),
+                () -> this.game.startFpsTest(plan))).active(FpsWords.canStart(this.game, plan)),
                 Kit.push(Lang.get("hotwire.find.not_now"), this::dismiss));
     }
 
@@ -167,72 +151,19 @@ public final class FpsPanel extends Sheet {
 
     private void fillResult(FpsTest.Result found) {
         this.result = found;
-        this.head(Lang.get(!found.costs().isEmpty() ? "hotwire.fps.found" : found.ended().isEmpty()
-                ? "hotwire.fps.none" : "hotwire.fps.title"),
-                found.usual() == 0 ? "" : Lang.get("hotwire.fps.usual", found.usual()));
-        if (!found.ended().isEmpty()) {
-            this.body.with(Kit.text(found.ended(), Palette.WARN).wrap());
-        }
-        if (!found.lost().isEmpty()) {
-            this.body.with(Kit.text(Lang.get("hotwire.find.not_back", BrokenModRun.joinNames(this.catalog,
-                    found.lost())), Palette.BAD).wrap());
-        }
-        if (found.held()) {
-            this.body.with(Kit.text(Lang.get("hotwire.fps.held"), Palette.WARN).wrap());
-        } else {
-            this.fillFigures(found);
-        }
-        for (BrokenModPlan.Skip skip : found.failed()) {
-            this.body.with(Kit.dim(Lang.get("hotwire.fps.failed", this.catalog.name(skip.modId()), skip.why()))
-                    .wrap());
-        }
-        if (found.moved()) {
-            this.body.with(Kit.dim(Lang.get("hotwire.fps.moved")).wrap());
-        }
-        this.buttons.with(Kit.push(Lang.get("hotwire.fps.again"), () -> this.present(found.plan().picked())),
-                Kit.space(),
-                this.setLead(Kit.lead(Lang.get("hotwire.button.done"), this::dismiss)));
-    }
-
-    private void fillFigures(FpsTest.Result found) {
-        if (!found.costs().isEmpty()) {
+        this.head(FpsWords.findTitle(found), FpsWords.findSub(found));
+        FpsWords.describeFirst(this.catalog, found)
+                .forEach(line -> this.body.with(FindBrokenPanel.makeLine(line)));
+        if (!found.held() && !found.costs().isEmpty()) {
             Line list = Kit.column().gap(4);
             this.fillCosts(list, "hotwire.fps.costing", found, cost -> cost.share() > 0);
             this.fillCosts(list, "hotwire.fps.helping", found, cost -> cost.share() <= 0);
             this.body.with(Kit.scroll(list).capAt(COSTS_TALL));
         }
-        int tested = found.plan().tested().size() - found.failed().size();
-        if (found.together() > 0) {
-            this.body.with(Kit.text(found.togetherShows()
-                    ? Lang.get("hotwire.fps.all_off", tested, found.together(), found.usual())
-                    : Lang.get("hotwire.fps.all_off.alike", tested)).wrap());
-        }
-        if (!found.open().isEmpty()) {
-            this.body.with(Kit.text(Lang.get("hotwire.fps.open", BrokenModRun.joinNames(this.catalog,
-                    found.open().stream().map(cost -> cost.mod().id()).toList()))).wrap());
-        }
-        if (found.least() == 0 && (found.alike() > 0 || !found.ended().isEmpty())) {
-            this.body.with(Kit.dim(Lang.get("hotwire.fps.unknown")).wrap());
-        } else if (found.alike() > 0) {
-            this.body.with(Kit.dim(this.describeAlike(found) + " " + Lang.get("hotwire.fps.alike.least",
-                    Math.max(1, Math.round(found.least() * 100)))).wrap());
-        }
-        if (found.least() > RESTLESS) {
-            this.body.with(Kit.text(Lang.get("hotwire.fps.restless"), Palette.WARN).wrap());
-        }
-    }
-
-    private String describeAlike(FpsTest.Result found) {
-        List<FpsTest.Tested> tested = found.plan().tested();
-        boolean all = found.alike() == tested.size();
-        if (!all && !found.ended().isEmpty()) {
-            return Lang.get("hotwire.fps.alike_measured", found.alike());
-        }
-        if (found.alike() == 1) {
-            return all ? Lang.get("hotwire.fps.alike_only", tested.getFirst().name())
-                    : Lang.get("hotwire.fps.alike_one");
-        }
-        return Lang.get(all ? "hotwire.fps.alike_all" : "hotwire.fps.alike", found.alike());
+        FpsWords.describeRest(this.catalog, found).forEach(line -> this.body.with(FindBrokenPanel.makeLine(line)));
+        this.buttons.with(Kit.push(Lang.get("hotwire.fps.again"), () -> this.present(found.plan().picked())),
+                Kit.space(),
+                this.setLead(Kit.lead(Lang.get("hotwire.button.done"), this::dismiss)));
     }
 
     private void fillCosts(Line list, String title, FpsTest.Result found, Predicate<FpsTest.Cost> wanted) {
@@ -248,14 +179,12 @@ public final class FpsPanel extends Sheet {
         String id = mod.id();
         boolean on = this.catalog.isOn(id);
         Line words = Kit.column(Kit.text(mod.name(), on ? Palette.TEXT : Palette.FAINT)).gap(3);
-        if (!mod.with().isEmpty()) {
-            words.with(Kit.dim(Lang.get("hotwire.fps.with", BrokenModRun.joinNames(this.catalog, mod.with()))));
+        String with = FpsWords.describeWith(this.catalog, cost);
+        if (!with.isEmpty()) {
+            words.with(Kit.dim(with));
         }
-        boolean slower = cost.share() > 0;
-        int percent = (int) Math.round(Math.abs(cost.share()) * 100);
-        Line figures = Kit.column(Kit.text(Lang.get(slower ? "hotwire.fps.costs" : "hotwire.fps.gives",
-                Math.abs(cost.frames())), slower ? Palette.WARN : Palette.GOOD), Kit.dim(Lang.get("hotwire.fps.share",
-                percent, Math.max(1, Math.round(cost.range() * 100))))).gap(3).cross(Line.Cross.END);
+        Line figures = Kit.column(Kit.text(FpsWords.describeFrames(cost), cost.share() > 0 ? Palette.WARN
+                : Palette.GOOD), Kit.dim(FpsWords.describeShare(cost))).gap(3).cross(Line.Cross.END);
         Part turn = Kit.push(Lang.get(on ? "hotwire.screen.turn_off" : "hotwire.screen.turn_on"), () -> {
             if (on) {
                 this.game.turnOff(List.of(id));

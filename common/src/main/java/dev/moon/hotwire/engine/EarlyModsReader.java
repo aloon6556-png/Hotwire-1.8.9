@@ -66,6 +66,7 @@ public final class EarlyModsReader {
         Thread reader = new Thread(() -> {
             long began = System.nanoTime();
             try {
+                LauncherMods.clearPutBack(loader);
                 String folder = describe(ModsFolder.find(loader));
                 InstalledMods installed = readInstalledMods(loader, settings);
                 reading.complete(new EarlyRead(folder, installed));
